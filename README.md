@@ -226,6 +226,7 @@ At runtime the model never computes a statistic. Code does, and model output is 
 - Cricket rules are simplified: no powerplay, super over, injuries or DRS.
 - Notifications need the page to be open; there is no server push.
 - The Docker image has not been built locally (Docker was not installed).
+- `npm audit` reports 4 high-severity advisories in the Prisma CLI's dependencies (`deepmerge-ts`, `effect`), not in request handling. The fix is a major upgrade to Prisma 8, deferred.
 
 ## Documentation
 
