@@ -1,0 +1,39 @@
+import { LogIn, LogOut } from 'lucide-react';
+
+const STATUS = {
+  live: ['Live', 'bg-live text-live'],
+  syncing: ['Catching up', 'bg-amber-400 text-amber-300'],
+  connecting: ['Connecting', 'bg-amber-400 text-amber-300'],
+  reconnecting: ['Reconnecting', 'bg-amber-400 text-amber-300'],
+  offline: ['Offline', 'bg-danger text-danger'],
+};
+
+export default function Header({ status, user, onSignIn, onLogout }) {
+  const [label, color] = STATUS[status];
+  const [dot, text] = color.split(' ');
+
+  return (
+    <header className="sticky top-0 z-30 border-b border-line bg-night/90 backdrop-blur">
+      <div className="mx-auto flex h-14 max-w-7xl items-center gap-3 px-4">
+        <img src="/favicon.svg" alt="" className="size-8" />
+        <h1 className="text-lg font-extrabold tracking-tight">
+          Krikbuzz <span className="text-live">Live</span>
+        </h1>
+        <span role="status" className={`ml-auto flex items-center gap-2 text-sm font-medium ${text}`}>
+          <span className={`size-2.5 rounded-full ${dot} ${status === 'live' ? '' : 'animate-pulse'}`} />
+          {label}
+        </span>
+        {user ? (
+          <button className="btn-ghost" onClick={onLogout} aria-label={`Sign out ${user.name}`}>
+            <span className="hidden max-w-32 truncate sm:inline">{user.name}</span>
+            <LogOut className="size-4" />
+          </button>
+        ) : (
+          <button className="btn-primary" onClick={onSignIn}>
+            <LogIn className="size-4" /> Sign in
+          </button>
+        )}
+      </div>
+    </header>
+  );
+}
