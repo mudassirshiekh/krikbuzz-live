@@ -2,7 +2,26 @@
 
 Run on 27 December 2026. Environment: Windows 11, Node.js 24.21.0, PostgreSQL 18, production build. Every figure below comes from an executed run. The first section covers the live deployment; **all later sections are local measurements**.
 
+## Free-tier AI budget
+
+Deployed 27 December 2026 at 17:59 UTC, to fit Groq's limit of 100 requests and 200,000 tokens a day. Before this, commentary ran at 2 calls a minute around the clock, which uses 100 requests in under an hour.
+
+| Check | Result |
+|---|---|
+| Migration and restart on Railway | Resumed at 18:00:54 UTC |
+| 150 s with no viewer of ours connected | 0 of 62 deliveries got a model line |
+| 270 s with one viewer | 3 batches of 32 lines, at +6 s, +128 s and +249 s |
+| Ask ("Who is the top scorer?") | Correct; identical to the verified sentence, so it cannot be told whether the model was used |
+| Chat message that needs a model verdict | 201, at 18:08 UTC |
+| `/api/ai/status` | `ok` |
+
+Checked locally with a stand-in for Groq on the running server: no calls without viewers, one call of 32 deliveries (5,021 prompt characters, 2,500 output tokens at most) once a viewer connected, no second call within the spacing, and the request count kept across a restart.
+
+**Not measured:** tokens used, Groq's remaining quota, the reset window, and a full 24 hours. Requests sent before this deployment are not in the app's count.
+
 ## Production AI verification (Groq)
+
+The commentary coverage below was measured **before** the budget above, at 2 calls a minute around the clock. It shows the model and validator working, not what the free tier now sustains.
 
 27 December 2026, 17:31 to 17:45 UTC, after production was switched to `AI_PROVIDER=groq` with `AI_COMMENTARY_RPM=2`. Public endpoints only. `/api/ai/status` reported `ok`.
 
@@ -112,7 +131,7 @@ Incognito access, live scoreboard updates, a real Google sign-in, voice input wi
 
 ## Automated tests (`npm test`)
 
-**5 files, 57 tests, 57 passed.** Integration tests ran against a separate PostgreSQL test database. The suite stood at 53; deployment preparation added two (evaluator account, delivery retention) and the production AI fix two more (commentary roles).
+**6 files, 62 tests, 62 passed.** Integration tests ran against a separate PostgreSQL test database. The suite stood at 53; deployment preparation added two (evaluator account, delivery retention) the production AI fix two more (commentary roles) and the free-tier budget five more (caps, rolling window, settings, viewer gating, persistence).
 
 | Requirement | Covered by |
 |---|---|

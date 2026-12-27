@@ -175,12 +175,14 @@ sequenceDiagram
 
 The checks compare numbers, names and key cricket terms, not full meaning.
 
-**Balls never wait for AI.** Commentary jobs are rows in `Ball`, processed after broadcast, newest first, in batches of up to 16. The queue is bounded: jobs beyond 240 or older than 10 minutes expire.
+**Balls never wait for AI.** Commentary jobs are rows in `Ball`, one per delivery, processed after broadcast, newest first, up to 32 per call, and only while a viewer is connected. The queue is bounded: jobs beyond 240 or older than 10 minutes expire and keep the template line.
+
+**Requests are budgeted** (`ai/budget.js`). Each HTTP attempt is recorded in `AiRequest` and counted over a rolling 24 hours: 90 in total, of which commentary may use 24, innings summaries 6 and held-chat re-checks 6, so Ask and moderation keep at least 54. A spent budget is not treated as a provider failure.
 
 | Resilience mechanism | Behaviour |
 |---|---|
 | Deadline | One time budget per call (moderation 3.5 s, Ask 4 s, commentary 12 s, summary 15 s) |
-| Retries | Timeouts, network errors and 500/502/503/504, with exponential backoff and jitter |
+| Retries | User requests only: one retry for timeouts, network errors and 500/502/503/504. Background calls are not retried |
 | 429 | No retry; the circuit opens for `Retry-After` or the cooldown |
 | 400/401/403/404 | Treated as configuration errors; the circuit opens for 5 minutes |
 | Circuit breaker | Opens after 3 failed calls; 30 s cooldown doubling to 5 minutes; one probe closes it |
@@ -202,6 +204,7 @@ The checks compare numbers, names and key cricket terms, not full meaning.
 | Settle predictions in the delivery transaction | Exactly once, no job system | A very large over would delay the ball |
 | Leaderboard computed by aggregation | Cannot drift | Cost grows with prediction history |
 | In-memory rate limits | No extra service | Reset on restart; not shared between instances |
+| Commentary only while watched, capped per day | Fits a free AI tier; Ask and moderation stay available | Most deliveries keep the template line |
 | Native `ws` | Small, explicit protocol | Reconnect and replay written by hand |
 | Model only rewords computed facts | Statistics cannot be invented by design of the data path | Narrow range of answerable questions |
 | Token in `localStorage` | Simple Bearer auth as the API contract requires | Readable by script if the page were compromised |
@@ -221,4 +224,4 @@ Plan, in order:
 3. **Cache reads:** serve snapshots and ball ranges through a CDN or shared cache with short lifetimes. Keep a ring buffer of recent balls in each gateway so reconnects do not touch the database.
 4. **Move settlement out of the delivery transaction** into an idempotent job, keep a score table or Redis sorted set for the leaderboard, and partition predictions.
 5. **Database:** connection pooler, read replica, time-partitioned `Ball`.
-6. **Shared rate limits** and a global AI budget. Commentary cost does not grow with viewers; moderation and Ask do, so cache Ask answers per question type and `seq`.
+6. **Shared rate limits** and an AI budget shared between instances. Commentary cost does not grow with viewers; moderation and Ask do, so cache Ask answers per question type and `seq`.

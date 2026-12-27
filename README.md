@@ -8,7 +8,7 @@ A mobile-first web app built around an always-running simulated T20 match: a new
 
 No login needed to watch. To predict and chat, use the [evaluator login](#evaluator-access).
 
-> **AI on the live site:** Groq (`openai/gpt-oss-20b`), verified 27 December 2026, 17:32 to 17:45 UTC: commentary, Ask, moderation and innings summary all got real model responses. Groq token limits can run out on a small plan; the app then shows "AI busy" and uses verified text. Details in the [test report](docs/TEST_REPORT.md#production-ai-verification-groq).
+> **AI on the live site:** Groq free tier (`openai/gpt-oss-20b`), limited to 100 requests and 200,000 tokens a day. **Most commentary lines are therefore deterministic ("Auto")**: model commentary is produced only while someone is watching, within a daily cap, and most requests are reserved for Ask and chat moderation. See [AI limits](#ai-limits-on-the-free-tier).
 
 | Live match centre (desktop) |
 |---|
@@ -44,7 +44,7 @@ No login needed to watch. To predict and chat, use the [evaluator login](#evalua
 | M3 WebSocket live feed, replay, dedupe, heartbeat, gap recovery | Yes | Automated tests. Live: 50-client load test and full replay. Scoreboard updates seen by the team |
 | M4 Over predictions, locking, scoring, live leaderboard | Yes | Automated tests. Live: predicted, settled, leaderboard broadcast |
 | M5 Fan chat: rate limit, local and AI moderation | Yes | Automated tests. Live: 422, 429, and Groq verdicts allowing and rejecting |
-| M6 AI commentary with factual fallback | Yes | Automated tests. Live: Groq lines on 72 of 73 processed deliveries |
+| M6 AI commentary with factual fallback | Yes | Every delivery gets a deterministic line at once. Model lines cover only part of the match on the free tier. Live: batches of 32 about 2 minutes apart while watched |
 | M6 Ask the Match, grounded answers | Yes | Automated tests. Live: correct answers; a Groq rewording observed |
 | M7 Responsive UI, loading, empty and error states, keyboard access | Yes | Scripted browser at 360 and 390 px. No physical phone or screen reader |
 
@@ -108,13 +108,33 @@ npm start                 # applies pending migrations, serves http://localhost:
 | `AI_PROVIDER` | no | `gemini`, `groq` or `none` (default). |
 | `GEMINI_API_KEY` / `GROQ_API_KEY` | with AI | Provider credential. |
 | `AI_MODEL` | no | Defaults: `gemini-3.5-flash-lite`, `openai/gpt-oss-20b`. |
-| `AI_COMMENTARY_RPM` | no | Commentary batch calls per minute (default 6). |
+| `AI_COMMENTARY_RPM` | no | Commentary calls per minute, fractions allowed (default 0.5, `0` = off). |
+| `AI_DAILY_LIMIT` | no | Model requests in any 24 hours (default 90). |
+| `AI_DAILY_COMMENTARY`, `AI_DAILY_SUMMARIES` | no | Share of that for commentary (default 24) and innings summaries (default 6). |
 | `TRUST_PROXY` | behind a proxy | `true` behind one reverse proxy, such as Railway's. |
 | `BALL_RETENTION` | no | Newest deliveries kept (default 100000, minimum 1000, `0` keeps all). |
 | `PORT`, `HOST` | no | Default 4000 and `0.0.0.0`. |
 | `TICK_MS`, `SIMULATOR_ENABLED` | no | Default 2500 and `true`. |
 
 Without an AI key the app still works: commentary and answers use deterministic text, and chat messages that cannot be judged safely are held.
+
+## AI limits on the free tier
+
+The simulator bowls about 34,000 deliveries a day. A 100-requests-a-day tier cannot write a model line for each, so the app spends requests where people notice them.
+
+| Use | Cap in any 24 hours | How it is spent |
+|---|---|---|
+| Ask the Match and chat moderation | at least 54 | When a person asks or posts |
+| Commentary | 24 | Only while someone is watching, at least 2 minutes apart, newest 32 deliveries per call |
+| Innings summary wording | 6 | When a viewer requests a summary |
+| Re-checking held chat | 6 | Background |
+| **Total** | **90** | 10 left spare below the provider's 100 |
+
+- Every HTTP attempt counts, including retries. The count is stored in the database, so restarts do not reset it. Background calls are not retried.
+- 24 commentary calls are about 48 minutes of watched play. A browser tab left open uses them up; Ask and moderation keep their share.
+- Tokens are not counted by the app. By estimate the caps keep a full day under 200,000.
+- When a share is used up, the app shows verified deterministic text. When all requests are used, `/api/ai/status` reports `degraded`.
+- On a paid plan, raise the three limits and `AI_COMMENTARY_RPM`. A commentary cap of 720 or more also removes the 2-minute spacing.
 
 ## Google sign-in (optional)
 
@@ -182,7 +202,7 @@ Latencies are corrected for the test PC's clock, which was 477 ms ahead of netwo
 
 | Measure | Result |
 |---|---|
-| Automated tests | 57 of 57 passed (5 files) |
+| Automated tests | 62 of 62 passed (6 files) |
 | API contract check on a fresh database | 20 of 20 passed |
 | Load test: clients with gaps, duplicates or missing deliveries | 0 of 50 (10 disconnected for 10 s and reconnected) |
 | Load test: ball record created to client receipt | p50 5 ms, p95 24 ms, max 26 ms |
@@ -206,7 +226,7 @@ One application service and one PostgreSQL service in the same project. Railway 
    | `DEMO_PASSWORD` | `Krikbuzz-Demo-2026` |
    | `AI_PROVIDER` | `groq` (used in production; `gemini` also works) |
    | `GROQ_API_KEY` | a key for production |
-   | `AI_COMMENTARY_RPM` | `2` (32 lines a minute, above the 24 deliveries) |
+   | `AI_COMMENTARY_RPM` | `0.5` or lower on a free tier (see [AI limits](#ai-limits-on-the-free-tier)) |
 
    Do not set `TEST_DATABASE_URL`. Leave `PORT` unset: Railway provides it.
 4. **Settings → Networking → Generate Domain.** If it asks for a target port and the site then returns 502, set `PORT=4000` and use target port 4000.
@@ -243,8 +263,9 @@ At runtime the model never computes a statistic. Code does, and model output is 
 
 - Single instance. Live fan-out and rate limits are in process memory.
 - Capacity is only measured with 50 clients from one machine. See [scaling](ARCHITECTURE.md#scaling-to-100000-concurrent-fans).
-- **AI quota is the main risk.** Commentary for every delivery uses roughly 3,000 tokens a minute (estimate). Groq documents a 200,000 tokens-a-day limit for this model, which that rate uses up in about 70 minutes; check the plan's real limits. When quota runs out, commentary, Ask, moderation and summaries share the fallback, and chat messages that are not clearly safe are held, then dropped after 5 minutes if still unjudged.
-- New deliveries show "Auto" for up to about 30 seconds until their batch returns. Deliveries from periods without AI stay "Auto".
+- **AI is rationed.** On the free tier most deliveries keep the deterministic line, and Ask and moderation share at least 54 requests a day among all visitors. One busy visitor can use them up; Ask then answers from verified text and unclear chat messages are held.
+- The app counts only its own requests since this limit was deployed. If the provider refuses first, the app falls back the same way.
+- A model line replaces "Auto" only after its batch returns, and deliveries from periods without AI stay "Auto".
 - Groq commentary is accurate but plain, and repeats sentence patterns. The checks compare numbers, names, events and roles, not full meaning.
 - There is no overall daily cap on AI calls, only per-minute and per-user limits.
 - After retention removes old deliveries, `since=0` starts at the oldest one kept.
