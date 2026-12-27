@@ -2,6 +2,45 @@
 
 Run on 27 December 2026. Environment: Windows 11, Node.js 24.21.0, PostgreSQL 18, production build. Every figure below comes from an executed run. The first section covers the live deployment; **all later sections are local measurements**.
 
+## Production AI verification (Groq)
+
+27 December 2026, 17:31 to 17:45 UTC, after production was switched to `AI_PROVIDER=groq` with `AI_COMMENTARY_RPM=2`. Public endpoints only. `/api/ai/status` reported `ok`.
+
+| Feature | Result on the live site |
+|---|---|
+| Commentary | Real Groq lines, delivered live over WebSocket (98 updates heard in 220 s) |
+| Ask the Match | 4 grounded questions answered in 0.4 to 0.8 s. **One was reworded by Groq** ("Kabir Shah is the top scorer, having made 47 runs off 28 balls."). Three were identical to the verified sentence: either the model returned it unchanged or its rewording was rejected, which cannot be told apart from outside. A weather question was answered "can't answer" without the model |
+| Chat moderation | A normal message the local filter cannot judge alone: 201. An insult and a spam message that pass the local filter: both 422 |
+| Innings summary | Three highlights, `source: ai` |
+
+The model is assumed to be the default `openai/gpt-oss-20b` (no `AI_MODEL` was listed among the production settings; it cannot be read from outside).
+
+### Why deliveries showed "Auto", and the fix
+
+| Cause | Action |
+|---|---|
+| Deliveries from before the switch to Groq had expired unprocessed | None: they stay "Auto" |
+| The newest deliveries wait up to about 30 s for the next batch (2 calls a minute) | None: by design |
+| The validator rejected the word "one", so many singles were discarded (16 of 41 had a line) | "one", "two", "three" accepted when they match the delivery's runs |
+| 12 lines per call, every 30 s plus call time, fell just short of 24 deliveries a minute | Batch size raised to 16 |
+
+The same check found a correctness bug: some accepted lines reversed the roles ("Rehan Mirza hits a four off Kabir Shah", with Mirza bowling) or credited a catch to the bowler. The prompt now states the roles, and the validator rejects these. Replayed over 145 lines production had accepted, the new rules reject 17, all of them wrong or reversed. Lines stored before the fix remain in history; the database was not modified.
+
+| After the fix | Before | After |
+|---|---|---|
+| Processed deliveries with a Groq line | 68 of 111 (61%) | 72 of 73 (99%) |
+| Lines failing the role check | about 12% | 0 |
+| `seq` across the redeploy | | gap-free |
+
+### Queue, limits and validation
+
+- One durable job per delivery, processed newest first, up to 16 per call, 2 calls a minute. Jobs beyond 240 or older than 10 minutes expire.
+- Failed calls use one of three attempts. A 429 uses none and opens the circuit breaker for `Retry-After`; the breaker is shared by commentary, Ask, moderation and summaries.
+- App limits: Ask 12 a minute per address, chat 5 per 10 s per user, auth 60 a minute per address.
+- Responses are checked for HTTP status, parsed as JSON where requested, and validated against stored facts.
+
+**Not measured:** Groq token use and the account's plan and limits. Sustained operation beyond this window is unverified.
+
 ## Production verification (live Railway site)
 
 Site: https://krikbuzz-live-production-b31e8222.up.railway.app
@@ -42,7 +81,7 @@ Not checked live: admin `simulate` returning 201 (no production admin credential
 
 The run left in production: one unused fan account (`Verify Bot`), one settled evaluator prediction, and a few rejected or held chat records.
 
-### AI availability on the live site
+### AI availability on the live site (earlier, with Gemini; superseded)
 
 **Genuine Gemini responses were not available at the time of the check. The app was using deterministic fallbacks.**
 
@@ -73,7 +112,7 @@ Incognito access, live scoreboard updates, a real Google sign-in, voice input wi
 
 ## Automated tests (`npm test`)
 
-**5 files, 55 tests, 55 passed.** Integration tests ran against a separate PostgreSQL test database. The suite stood at 53; deployment preparation added two (evaluator account, delivery retention).
+**5 files, 57 tests, 57 passed.** Integration tests ran against a separate PostgreSQL test database. The suite stood at 53; deployment preparation added two (evaluator account, delivery retention) and the production AI fix two more (commentary roles).
 
 | Requirement | Covered by |
 |---|---|
@@ -175,7 +214,6 @@ During the clean-install run Gemini was throttling: the server logged moderation
 ## Not verified
 
 - `docker build` locally (Docker is not installed on the test machine), and the Railway build logs.
-- The Groq provider against the real service.
+- Groq token use, plan limits, and AI behaviour over a long run.
 - A physical phone, and how the operating system displays notifications. (A real microphone was checked by the team on the live site.)
 - Admin actions on the live site, and capacity beyond 50 clients.
-- Behaviour over a long run that exhausts free-tier AI quota.

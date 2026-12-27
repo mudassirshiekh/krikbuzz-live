@@ -8,7 +8,7 @@ A mobile-first web app built around an always-running simulated T20 match: a new
 
 No login needed to watch. To predict and chat, use the [evaluator login](#evaluator-access).
 
-> **AI status on the live site, 27 December 2026, 17:07 UTC:** Gemini was not answering. Commentary, Ask answers and innings highlights were deterministic text built from stored data, and the UI showed "AI busy". Details in the [test report](docs/TEST_REPORT.md#ai-availability-on-the-live-site).
+> **AI on the live site:** Groq (`openai/gpt-oss-20b`), verified 27 December 2026, 17:32 to 17:45 UTC: commentary, Ask, moderation and innings summary all got real model responses. Groq token limits can run out on a small plan; the app then shows "AI busy" and uses verified text. Details in the [test report](docs/TEST_REPORT.md#production-ai-verification-groq).
 
 | Live match centre (desktop) |
 |---|
@@ -43,9 +43,9 @@ No login needed to watch. To predict and chat, use the [evaluator login](#evalua
 | M2 Always-live match: scoring, extras, wickets, innings, restarts, single simulator | Yes | Automated tests. Live: steady 2.5 s deliveries |
 | M3 WebSocket live feed, replay, dedupe, heartbeat, gap recovery | Yes | Automated tests. Live: 50-client load test and full replay. Scoreboard updates seen by the team |
 | M4 Over predictions, locking, scoring, live leaderboard | Yes | Automated tests. Live: predicted, settled, leaderboard broadcast |
-| M5 Fan chat: rate limit, local and AI moderation | Yes | Automated tests, Gemini check in development. Live: 422, 429 and holding. No Gemini verdict obtained live |
-| M6 AI commentary with factual fallback | Yes | Automated tests, Gemini check in development. Live: 12 Gemini lines just after deployment, then fallback |
-| M6 Ask the Match, grounded answers | Yes | Automated tests, Gemini check in development. Live: correct grounded answers, all deterministic |
+| M5 Fan chat: rate limit, local and AI moderation | Yes | Automated tests. Live: 422, 429, and Groq verdicts allowing and rejecting |
+| M6 AI commentary with factual fallback | Yes | Automated tests. Live: Groq lines on 72 of 73 processed deliveries |
+| M6 Ask the Match, grounded answers | Yes | Automated tests. Live: correct answers; a Groq rewording observed |
 | M7 Responsive UI, loading, empty and error states, keyboard access | Yes | Scripted browser at 360 and 390 px. No physical phone or screen reader |
 
 ### Additional
@@ -59,7 +59,7 @@ No login needed to watch. To predict and chat, use the [evaluator login](#evalua
 
 | Feature | Implemented | Verified |
 |---|---|---|
-| AI innings summary with three checked highlights | Yes | Automated tests, Gemini check in development. Live: three highlights from stored data, not Gemini wording |
+| AI innings summary with three checked highlights | Yes | Automated tests. Live: Groq wording (`source: ai`) |
 | Installable PWA and offline scorecard | Yes | Headless Edge. Live: manifest and service worker served. Not installed on a physical phone |
 | Wicket notifications | Yes | Headless Edge (notification created). Operating system display not checked |
 | Voice input for Ask | Yes | Live: real microphone, by the team |
@@ -182,7 +182,7 @@ Latencies are corrected for the test PC's clock, which was 477 ms ahead of netwo
 
 | Measure | Result |
 |---|---|
-| Automated tests | 55 of 55 passed (5 files) |
+| Automated tests | 57 of 57 passed (5 files) |
 | API contract check on a fresh database | 20 of 20 passed |
 | Load test: clients with gaps, duplicates or missing deliveries | 0 of 50 (10 disconnected for 10 s and reconnected) |
 | Load test: ball record created to client receipt | p50 5 ms, p95 24 ms, max 26 ms |
@@ -204,9 +204,9 @@ One application service and one PostgreSQL service in the same project. Railway 
    | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | a new, strong, private admin login |
    | `DEMO_EMAIL` | `evaluator@krikbuzz.demo` |
    | `DEMO_PASSWORD` | `Krikbuzz-Demo-2026` |
-   | `AI_PROVIDER` | `gemini` |
-   | `GEMINI_API_KEY` | a key for production |
-   | `AI_COMMENTARY_RPM` | `2` on a free-tier key (24 lines a minute, the delivery rate), `4` on a paid one |
+   | `AI_PROVIDER` | `groq` (used in production; `gemini` also works) |
+   | `GROQ_API_KEY` | a key for production |
+   | `AI_COMMENTARY_RPM` | `2` (32 lines a minute, above the 24 deliveries) |
 
    Do not set `TEST_DATABASE_URL`. Leave `PORT` unset: Railway provides it.
 4. **Settings → Networking → Generate Domain.** If it asks for a target port and the site then returns 502, set `PORT=4000` and use target port 4000.
@@ -234,15 +234,18 @@ Docker reads `--env-file` values literally, so remove surrounding quotes and poi
 | **Claude Code** (Anthropic, Claude Sonnet 5.6) | Development | Drafted the execution plan, wrote most of the code, tests, load test and documentation, ran the builds, tests and scripted browser checks, and did the deployment preparation and secret audit, working from the team's prompts. Commits carry its co-author line. |
 | **The team** | Direction and acceptance | Set the requirements, approved the plan, supplied credentials, reviewed and approved the UI, and verified Google sign-in by hand. |
 | **ChatGPT** (OpenAI) | Planning and review | Used by the team outside this repository. |
-| **Gemini** (`gemini-3.5-flash-lite`) | Runtime feature | Commentary lines, chat moderation, and rewording of Ask answers and innings highlights. |
+| **Groq** (`openai/gpt-oss-20b`) | Runtime feature in production | Commentary lines, chat moderation, and rewording of Ask answers and innings highlights. |
+| **Gemini** (`gemini-3.5-flash-lite`) | Runtime feature during development | Used for the same tasks locally and on the first deployment, then replaced by Groq after it stopped answering. |
 
-At runtime the model never computes a statistic. Code does, and model output is checked against the verified facts before it is shown; otherwise deterministic text is used. These checks are heuristics, not a proof of correctness. Groq is supported but has not been exercised against the real service.
+At runtime the model never computes a statistic. Code does, and model output is checked against the verified facts before it is shown; otherwise deterministic text is used. These checks are heuristics, not a proof of correctness.
 
 ## Known limitations
 
 - Single instance. Live fan-out and rate limits are in process memory.
 - Capacity is only measured with 50 clients from one machine. See [scaling](ARCHITECTURE.md#scaling-to-100000-concurrent-fans).
-- **Gemini was unavailable on the live site when last checked.** The likely cause is free-tier quota or rate limits (not confirmed: the check could not read server logs). Commentary and Ask use plain verified text, the UI shows "AI busy", and chat messages that are not clearly safe are held, then dropped after 5 minutes if still unjudged. A key with enough quota fixes this without code changes.
+- **AI quota is the main risk.** Commentary for every delivery uses roughly 3,000 tokens a minute (estimate). Groq documents a 200,000 tokens-a-day limit for this model, which that rate uses up in about 70 minutes; check the plan's real limits. When quota runs out, commentary, Ask, moderation and summaries share the fallback, and chat messages that are not clearly safe are held, then dropped after 5 minutes if still unjudged.
+- New deliveries show "Auto" for up to about 30 seconds until their batch returns. Deliveries from periods without AI stay "Auto".
+- Groq commentary is accurate but plain, and repeats sentence patterns. The checks compare numbers, names, events and roles, not full meaning.
 - There is no overall daily cap on AI calls, only per-minute and per-user limits.
 - After retention removes old deliveries, `since=0` starts at the oldest one kept.
 - Email signup does not verify addresses.

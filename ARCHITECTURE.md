@@ -168,14 +168,14 @@ sequenceDiagram
 
 | Feature | Grounding | When the provider fails |
 |---|---|---|
-| Commentary | Only that delivery's facts are sent. Output with an unsupported number, player or event is discarded. | Template line stays, labelled "Auto" |
+| Commentary | Only that delivery's facts are sent. Output with an unsupported number, player or event, or with bowler and batter swapped, is discarded. | Template line stays, labelled "Auto" |
 | Ask the Match | Code selects and computes the statistic. The model only rewords it; numbers and names must match. Unknown questions get "can't answer". | Verified template sentence |
 | Innings summary | Three highlights computed from stored balls, each rewording checked | Verified sentences |
 | Moderation | Local filter first, then a structured JSON verdict | Only clearly safe messages pass. Others are held, re-checked, and expire after 5 minutes |
 
 The checks compare numbers, names and key cricket terms, not full meaning.
 
-**Balls never wait for AI.** Commentary jobs are rows in `Ball`, processed after broadcast, newest first, in batches of up to 12. The queue is bounded: jobs beyond 240 or older than 10 minutes expire.
+**Balls never wait for AI.** Commentary jobs are rows in `Ball`, processed after broadcast, newest first, in batches of up to 16. The queue is bounded: jobs beyond 240 or older than 10 minutes expire.
 
 | Resilience mechanism | Behaviour |
 |---|---|
