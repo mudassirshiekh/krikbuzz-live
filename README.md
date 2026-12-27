@@ -31,6 +31,7 @@ The server serves the built web app, the REST API and the WebSocket from one por
 | `DATABASE_URL` | yes | PostgreSQL connection string. Percent-encode special characters in the password. |
 | `TEST_DATABASE_URL` | for tests | Separate database whose name contains `test`. Its data is wiped by tests. |
 | `JWT_SECRET` | yes | At least 32 characters. |
+| `GOOGLE_CLIENT_ID` | no | OAuth Web client ID (public). Enables "Continue with Google". |
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | no | Admin account created or updated at start. |
 | `AI_PROVIDER` | no | `gemini`, `groq` or `none` (default). |
 | `GEMINI_API_KEY` / `GROQ_API_KEY` | with AI | Provider credential. |
@@ -42,6 +43,23 @@ The server serves the built web app, the REST API and the WebSocket from one por
 Without an AI key everything still works: commentary and answers use deterministic text, and chat messages that cannot be judged safely are held.
 
 The same fallbacks apply when the provider is failing: calls are retried within a time limit and then paused by a circuit breaker, live deliveries are never delayed, and the UI shows an "AI busy" indicator.
+
+## Google sign-in (optional)
+
+Without `GOOGLE_CLIENT_ID` the button is hidden and email sign-in works as usual.
+
+1. In [Google Cloud Console](https://console.cloud.google.com/), create or select a project.
+2. Open **Google Auth Platform**. Under **Branding** set the app name and support email. Under **Audience** choose **External**. While the status is **Testing**, add each tester's Google address; publish the app to let anyone sign in.
+3. Under **Clients**, create a client of type **Web application**.
+4. Add these **Authorized JavaScript origins** (no paths, no trailing slash):
+   - `http://localhost`
+   - `http://localhost:4000` (production build)
+   - `http://localhost:5173` (`npm run dev`)
+   - `https://<your-app>.up.railway.app` (your final Railway domain)
+5. No redirect URI and no client secret are needed.
+6. Put the client ID in `GOOGLE_CLIENT_ID` and restart. On Railway set the same variable, plus `TRUST_PROXY=true` so the sign-in cookie is marked `Secure`.
+
+Open the app as `localhost`, not `127.0.0.1` or a LAN address, which Google will refuse.
 
 ## Tests and load test
 

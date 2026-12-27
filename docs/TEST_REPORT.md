@@ -4,7 +4,7 @@ Run on 27 December 2026. Environment: Windows 11, Node.js 24.21.0, PostgreSQL 18
 
 ## Automated tests (`npm test`)
 
-**5 files, 46 tests, 46 passed.** Integration tests ran against a separate PostgreSQL test database.
+**5 files, 53 tests, 53 passed.** Integration tests ran against a separate PostgreSQL test database.
 
 | Requirement | Covered by |
 |---|---|
@@ -17,9 +17,16 @@ Run on 27 December 2026. Environment: Windows 11, Node.js 24.21.0, PostgreSQL 18
 | Scoring and idempotent settlement | 10 / 3 / 0, second settlement changes nothing, void overs |
 | Chat rate limit and abuse | 7 concurrent posts give 5 accepted and 2 × 429; 422 for abuse |
 | AI grounding and unavailable data | Invented numbers, names and events rejected; "can't answer" |
+| Google sign-in | Valid token; wrong audience, issuer, expiry, signature and unverified email rejected; nonce CSRF and replay; role claims ignored; linking needs the password; admin refused; disabled without a client ID |
 | AI provider failure | Retry on 503 and timeout, no retry on 400, circuit open and recovery, 429 cooldown, user priority, chat held while down |
 
-Automated tests use fake LLM providers.
+Automated tests use fake LLM providers. Google tokens are signed with a test key and checked by the real `google-auth-library`; only Google's public certificate is replaced.
+
+## Sign-in dialog (headless Edge)
+
+Field errors and focus, password toggle and requirements, Escape, focus containment, guest access, email signup and login passed. With a placeholder client ID, Google's script loaded and rendered the official button with no security-policy errors at 360 px.
+
+**A real Google sign-in has not been performed:** no client ID was configured.
 
 ## Load test (50 clients)
 

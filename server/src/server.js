@@ -5,11 +5,18 @@ import { createEngine } from './engine/simulator.js';
 import { createProvider } from './ai/provider.js';
 import { createResilientProvider } from './ai/resilience.js';
 import { createHub } from './realtime/hub.js';
+import { createGoogleVerifier } from './services/google.js';
 import { ballMessage } from './realtime/messages.js';
 import { fetchBalls, getLastSeq } from './services/matches.js';
 import { getLeaderboard } from './services/predictions.js';
 
-export function createServices({ prisma, config, provider = createResilientProvider(createProvider(config.ai)), rng }) {
+export function createServices({
+  prisma,
+  config,
+  provider = createResilientProvider(createProvider(config.ai)),
+  rng,
+  googleVerifier = config.googleClientId && createGoogleVerifier({ clientId: config.googleClientId }),
+}) {
   const matchId = 'demo';
   const hub = createHub({
     getLastSeq: (id) => getLastSeq(prisma, id),
@@ -35,7 +42,7 @@ export function createServices({ prisma, config, provider = createResilientProvi
     },
   });
 
-  const app = createApp({ prisma, hub, engine, provider, config });
+  const app = createApp({ prisma, hub, engine, provider, config, googleVerifier });
   const server = createServer(app);
   hub.attach(server);
 

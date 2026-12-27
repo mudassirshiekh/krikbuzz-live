@@ -63,6 +63,12 @@ Commentary jobs are processed newest first in batches of up to 12 deliveries. Th
 
 While the circuit is open, no request leaves the server: commentary and answers use verified text, and unverifiable chat messages are held. The innings summary returns verified text at once and prepares the AI wording in the background.
 
+## Google sign-in
+
+The browser gets a one-time nonce (kept in an HttpOnly, SameSite=Strict cookie) and Google Identity Services returns a signed ID token containing it. The server uses `google-auth-library` to check signature, audience, issuer and expiry, then requires a verified email, a `sub` and a matching unused nonce, which blocks login CSRF and replay. Users are identified by `sub`.
+
+A first-time user becomes a `FAN` with no password. If the email already belongs to a password account, nothing is linked until that password is supplied. Admin accounts can neither link nor sign in with Google, and promoting an account to admin removes its link. Email sign-up does not verify addresses, so someone who registers another person's email first blocks that person's Google sign-in rather than sharing an account.
+
 ## Security
 
 Passwords are bcrypt-hashed (cost 11, 72-byte limit). JWTs are HS256 with a 12-hour life; the role is read from the database on every request. Signup ignores any supplied role. Zod validates input, JSON bodies are limited to 10 KB, Helmet sets headers, and authentication, ask and summary endpoints are rate limited. The web client keeps the token in `localStorage`.

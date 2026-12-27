@@ -3,6 +3,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { HttpError, parse, rateLimit } from '../lib/http.js';
 import { publicUser, signToken } from '../middleware/auth.js';
+import { addGoogleRoutes } from './google.js';
 
 export const BCRYPT_ROUNDS = 11;
 
@@ -17,7 +18,7 @@ const password = z
 const signupSchema = z.object({ email, password, name: z.string().trim().min(1).max(50) });
 const loginSchema = z.object({ email, password: z.string().min(1).max(200) });
 
-export function authRoutes({ prisma, config, auth }) {
+export function authRoutes({ prisma, config, auth, googleVerifier }) {
   const router = Router();
   const limiter = rateLimit({ max: 60, windowMs: 60_000 });
   const dummyHash = bcrypt.hashSync('timing-equaliser', BCRYPT_ROUNDS);
@@ -39,9 +40,12 @@ export function authRoutes({ prisma, config, auth }) {
     const data = parse(loginSchema, req.body);
     const user = await prisma.user.findUnique({ where: { email: data.email } });
     const valid = await bcrypt.compare(data.password, user?.passwordHash ?? dummyHash);
-    if (!user || !valid) throw new HttpError(401, 'Incorrect email or password', 'BAD_CREDENTIALS');
+    // Google-only accounts have no hash and can never pass a password check.
+    if (!user?.passwordHash || !valid) throw new HttpError(401, 'Incorrect email or password', 'BAD_CREDENTIALS');
     res.json(session(user));
   });
+
+  addGoogleRoutes(router, { prisma, config, verify: googleVerifier, session, limiter });
 
   router.get('/me', auth.requireAuth, (req, res) => res.json({ user: publicUser(req.user) }));
 

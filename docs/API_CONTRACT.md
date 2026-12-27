@@ -10,6 +10,8 @@ JSON everywhere. Protected endpoints use `Authorization: Bearer <token>`. Errors
 | `GET /api/ai/status` | `{"ai":"ok"}`, `"degraded"` or `"off"` |
 | `POST /api/auth/signup` `{email,password,name}` | 201 `{token,user}` · 400 · 409 `EMAIL_TAKEN` · 429 |
 | `POST /api/auth/login` `{email,password}` | 200 `{token,user}` · 401 · 429 |
+| `GET /api/auth/google/config` | `{enabled:false}`, or `{enabled:true,clientId,nonce}` plus an HttpOnly nonce cookie |
+| `POST /api/auth/google` `{credential,password?}` | 200 or 201 (new fan) `{token,user}` · 401 · 403 admin · 409 `ACCOUNT_EXISTS`, `GOOGLE_CONFLICT` · 429 · 503 not configured |
 | `GET /api/matches` | `{matches:[{id,status,lastSeq,cycle,innings,battingTeam,score,wickets,overs,target,result,prediction:{innings,over,status}}]}` |
 | `GET /api/matches/:id` | `{match, balls:[…], timing:{tickMs}}` for the current match cycle |
 | `GET /api/matches/:id/balls?since=0` | `{balls:[…]}` with `seq > since`, ascending, at most 5000 |

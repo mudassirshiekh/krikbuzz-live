@@ -12,6 +12,7 @@ export function loadConfig(env = process.env) {
     port: Number(env.PORT) || 4000,
     databaseUrl: env.DATABASE_URL,
     jwtSecret: env.JWT_SECRET,
+    googleClientId: env.GOOGLE_CLIENT_ID?.trim() || undefined,
     adminEmail: env.ADMIN_EMAIL,
     adminPassword: env.ADMIN_PASSWORD,
     tickMs: Number(env.TICK_MS) || 2500,

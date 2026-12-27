@@ -16,7 +16,8 @@ export async function seed(prisma, { adminEmail, adminPassword }) {
   await prisma.user.upsert({
     where: { email },
     create: { email, name: 'Match Admin', passwordHash, role: 'ADMIN' },
-    update: { passwordHash, role: 'ADMIN' },
+    // Promoting an account removes any Google link: admins sign in by password only.
+    update: { passwordHash, role: 'ADMIN', googleSub: null },
   });
 }
 

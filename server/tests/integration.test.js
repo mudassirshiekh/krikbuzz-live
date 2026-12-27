@@ -1,14 +1,18 @@
 // Runs against the dedicated test database. Its tables are wiped between suites.
 import { spawnSync } from 'node:child_process';
+import { generateKeyPairSync } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { PrismaClient } from '@prisma/client';
 import dotenv from 'dotenv';
+import { OAuth2Client } from 'google-auth-library';
+import jwt from 'jsonwebtoken';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createCommentaryWorker } from '../src/ai/commentary.js';
 import { createEngine } from '../src/engine/simulator.js';
 import { seed } from '../src/seed.js';
 import { createServices } from '../src/server.js';
+import { createGoogleVerifier } from '../src/services/google.js';
 import { settleOver } from '../src/services/predictions.js';
 
 dotenv.config({ path: fileURLToPath(new URL('../../.env', import.meta.url)), quiet: true });
@@ -18,7 +22,21 @@ if (url && !new URL(url).pathname.includes('test')) {
   throw new Error('Refusing to run: the TEST_DATABASE_URL database name must contain "test"');
 }
 
+// The real Google library verifies these tokens; only its public certificate is replaced.
+const keys = () =>
+  generateKeyPairSync('rsa', {
+    modulusLength: 2048,
+    publicKeyEncoding: { type: 'spki', format: 'pem' },
+    privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
+  });
+const googleKeys = keys();
+const CLIENT_ID = 'test-client.apps.googleusercontent.com';
+const oauth = new OAuth2Client();
+oauth.getFederatedSignonCertsAsync = async () => ({ certs: { test: googleKeys.publicKey } });
+const googleVerifier = createGoogleVerifier({ clientId: CLIENT_ID, client: oauth });
+
 const config = {
+  googleClientId: CLIENT_ID,
   jwtSecret: 'test-secret-that-is-at-least-32-characters-long',
   ai: { provider: 'none' },
   adminEmail: 'admin@test.local',
@@ -68,7 +86,7 @@ describe.skipIf(!url)('integration', () => {
 
     prisma = new PrismaClient({ datasourceUrl: url });
     await reset();
-    services = createServices({ prisma, config, provider });
+    services = createServices({ prisma, config, provider, googleVerifier });
     api = request(services.app);
     await new Promise((resolve) => services.server.listen(0, resolve));
     port = services.server.address().port;
@@ -118,6 +136,102 @@ describe.skipIf(!url)('integration', () => {
       const prediction = { innings: 1, over: 2, bucket: '0-5' };
       expect((await api.post('/api/matches/demo/predictions').send(prediction)).status).toBe(401);
       expect((await api.post('/api/matches/demo/predictions').set(bearer(admin)).send(prediction)).status).toBe(403);
+    });
+  });
+
+  describe('Google sign-in', () => {
+    beforeAll(reset);
+
+    /** A browser: keeps the nonce cookie between the config request and the sign-in. */
+    async function browser() {
+      const agent = request.agent(services.app);
+      const { nonce } = (await agent.get('/api/auth/google/config')).body;
+      return { agent, nonce };
+    }
+    const idToken = (claims, key = googleKeys.privateKey) => {
+      const now = Math.floor(Date.now() / 1000);
+      const payload = { iss: 'https://accounts.google.com', aud: CLIENT_ID, email_verified: true, iat: now, exp: now + 600, ...claims };
+      return jwt.sign(payload, key, { algorithm: 'RS256', keyid: 'test' });
+    };
+    const signIn = async (claims, extra = {}, key) => {
+      const { agent, nonce } = await browser();
+      return agent.post('/api/auth/google').send({ credential: idToken({ nonce, ...claims }, key), ...extra });
+    };
+    const person = (n) => ({ sub: `sub-${n}`, email: `g${n}@test.local`, name: `Google ${n}` });
+
+    it('creates a fan on first sign-in, ignoring role claims, then reuses the account', async () => {
+      const first = await signIn({ ...person(1), role: 'admin' });
+      expect(first.status).toBe(201);
+      expect(first.body).toEqual({ token: expect.any(String), user: { id: expect.any(String), email: 'g1@test.local', name: 'Google 1', role: 'fan' } });
+      const again = await signIn(person(1));
+      expect(again.status).toBe(200);
+      expect(again.body.user.id).toBe(first.body.user.id);
+      expect((await api.get('/api/auth/me').set(bearer(first.body))).status).toBe(200);
+      expect((await api.post('/api/matches/demo/simulate').set(bearer(first.body))).status).toBe(403);
+      const stored = await prisma.user.findUnique({ where: { googleSub: 'sub-1' } });
+      expect(stored).toMatchObject({ role: 'FAN', passwordHash: null });
+    });
+
+    it('never allows a password login to a Google-only account', async () => {
+      for (const password of ['timing-equaliser', 'password-123']) {
+        expect((await api.post('/api/auth/login').send({ email: 'g1@test.local', password })).status).toBe(401);
+      }
+    });
+
+    it('rejects forged, expired, foreign and unverified tokens', async () => {
+      const past = Math.floor(Date.now() / 1000) - 7200;
+      const bad = [
+        [{ aud: 'someone-else.apps.googleusercontent.com' }],
+        [{ iss: 'https://evil.example' }],
+        [{ iat: past, exp: past + 600 }],
+        [{ email_verified: false }],
+        [{}, keys().privateKey],
+      ];
+      for (const [claims, key] of bad) {
+        expect((await signIn({ ...person(2), ...claims }, {}, key)).status).toBe(401);
+      }
+      expect((await api.post('/api/auth/google').send({ credential: 'x'.repeat(40) })).status).toBe(401);
+      expect(await prisma.user.count({ where: { email: 'g2@test.local' } })).toBe(0);
+    });
+
+    it('requires the matching one-time nonce cookie', async () => {
+      const { agent, nonce } = await browser();
+      const credential = idToken({ ...person(3), nonce });
+      expect((await api.post('/api/auth/google').send({ credential })).body.code).toBe('GOOGLE_NONCE');
+      expect((await signIn({ ...person(3), nonce: 'attacker-nonce' })).body.code).toBe('GOOGLE_NONCE');
+      expect((await agent.post('/api/auth/google').send({ credential })).status).toBe(201);
+      const replay = await api.post('/api/auth/google').set('Cookie', `g_nonce=${nonce}`).send({ credential });
+      expect(replay.body.code).toBe('GOOGLE_NONCE');
+    });
+
+    it('links an existing email account only after its password is verified', async () => {
+      const fan = await signup('linker');
+      const claims = { sub: 'sub-link', email: fan.email, name: 'Someone' };
+      const unproven = await signIn(claims);
+      expect([unproven.status, unproven.body.code]).toEqual([409, 'ACCOUNT_EXISTS']);
+      expect((await signIn(claims, { password: 'wrong-password' })).status).toBe(401);
+      expect((await prisma.user.findUnique({ where: { email: fan.email } })).googleSub).toBeNull();
+
+      const linked = await signIn(claims, { password: 'password-123' });
+      expect(linked.body.user.id).toBe(fan.user.id);
+      expect((await signIn(claims)).status).toBe(200);
+      expect((await api.post('/api/auth/login').send({ email: fan.email, password: 'password-123' })).status).toBe(200);
+    });
+
+    it('never links or signs in an admin account', async () => {
+      const res = await signIn({ sub: 'sub-admin', email: config.adminEmail }, { password: config.adminPassword });
+      expect(res.status).toBe(403);
+      expect((await prisma.user.findUnique({ where: { email: config.adminEmail } })).googleSub).toBeNull();
+    });
+
+    it('is switched off without a client ID, leaving email sign-up working', async () => {
+      const plain = createServices({ prisma, config: { ...config, googleClientId: undefined }, provider });
+      const client = request(plain.app);
+      expect((await client.get('/api/auth/google/config')).body).toEqual({ enabled: false });
+      expect((await client.post('/api/auth/google').send({ credential: 'x'.repeat(40) })).status).toBe(503);
+      const created = await client.post('/api/auth/signup').send({ email: 'plain@test.local', password: 'password-123', name: 'Plain' });
+      expect(created.status).toBe(201);
+      plain.hub.close();
     });
   });
 
