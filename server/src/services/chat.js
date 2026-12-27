@@ -68,7 +68,8 @@ export async function reviewHeld({ prisma, provider, hub }) {
     include: { user: { select: { name: true } } },
   });
   for (const message of held) {
-    const { decision } = await moderate(message.text, provider);
+    // Unattended re-checks have their own small share of the daily requests.
+    const { decision } = await moderate(message.text, provider, { kind: 'review', priority: 'low' });
     if (decision === 'hold') return;
     await prisma.chatMessage.update({
       where: { id: message.id },

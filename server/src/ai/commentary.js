@@ -13,8 +13,22 @@ const MAX_ATTEMPTS = 3;
 // The queue is bounded: a line that arrives too late is no longer worth generating.
 const MAX_AGE_MS = 10 * 60_000;
 
-export function createCommentaryWorker({ prisma, provider, publish, rpm = 6, batchSize = 16, maxQueue = 240, logger = console }) {
-  const interval = Math.ceil(60000 / rpm);
+export function createCommentaryWorker({
+  prisma,
+  provider,
+  publish,
+  rpm = 6,
+  batchSize = 32,
+  maxQueue = 240,
+  minIntervalMs = 0,
+  hasViewers = () => true,
+  now = Date.now,
+  logger = console,
+}) {
+  // A fractional rpm is valid (0.2 is one call in five minutes); 0 switches calls off.
+  const interval = rpm > 0 ? Math.max(60000 / rpm, minIntervalMs) : Infinity;
+  const pollMs = Math.min(interval, 10_000);
+  let lastCallAt = -Infinity;
   let timer;
   let stopped = true;
   let backoff = 0;
@@ -58,13 +72,23 @@ export function createCommentaryWorker({ prisma, provider, publish, rpm = 6, bat
     let lines;
     try {
       const reply = parseJson(
-        await provider.complete({ system: SYSTEM, user: JSON.stringify(input), json: true, timeoutMs: 12_000, priority: 'low' }),
+        await provider.complete({
+          system: SYSTEM,
+          user: JSON.stringify(input),
+          json: true,
+          timeoutMs: 12_000,
+          maxTokens: 2500,
+          priority: 'low',
+          kind: 'commentary',
+        }),
       );
+      lastCallAt = now();
       lines = new Map(reply.lines.map((l) => [Number(l.seq), String(l.text).trim()]));
       backoff = 0;
     } catch (error) {
-      if (wasSkipped(error)) return 0; // circuit open or yielding: the jobs stay queued
-      backoff = Math.min(backoff ? backoff * 2 : interval, 5 * 60000);
+      if (wasSkipped(error)) return 0; // circuit open, yielding or no budget: the jobs stay queued
+      lastCallAt = now();
+      backoff = Math.min(backoff ? backoff * 2 : 30_000, 5 * 60000);
       logger.error(`AI commentary: ${error.message}`);
       // Rate limits are not the job's fault: leave it pending without using an attempt.
       if (error.status !== 429) {
@@ -100,22 +124,32 @@ export function createCommentaryWorker({ prisma, provider, publish, rpm = 6, bat
     return done;
   }
 
-  function schedule(delay) {
+/** One scheduling step: the model is called only when someone is watching and a call is due. */
+  async function tick() {
+    if (!provider.available) return processBatch();
+    const due = rpm > 0 && now() - lastCallAt >= Math.max(interval, backoff);
+    if (due && hasViewers()) return processBatch();
+    await expireStale();
+    return 0;
+  }
+
+  function schedule() {
     timer = setTimeout(async () => {
       try {
-        await processBatch();
+        await tick();
       } catch (error) {
         logger.error(`AI commentary worker: ${error.message}`);
       }
-      if (!stopped) schedule(Math.max(interval, backoff));
-    }, delay);
+      if (!stopped) schedule();
+    }, pollMs);
   }
 
   return {
     processBatch,
+    tick,
     start() {
       stopped = false;
-      schedule(interval);
+      schedule();
     },
     stop() {
       stopped = true;

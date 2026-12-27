@@ -42,6 +42,7 @@ export function createSummariser(provider) {
         json: true,
         timeoutMs: 15_000,
         priority: 'low',
+        kind: 'summary',
       }),
     );
     const grounded = facts.highlights.map((fact, i) => answerIsGrounded(String(reply.highlights?.[i] ?? ''), fact));

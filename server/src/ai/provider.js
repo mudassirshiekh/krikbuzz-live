@@ -39,7 +39,7 @@ const adapters = {
     return data.candidates?.[0]?.content?.parts?.map((p) => p.text ?? '').join('');
   },
 
-  async groq({ key, model, system, user, json, timeoutMs }) {
+  async groq({ key, model, system, user, json, timeoutMs, maxTokens = 1024 }) {
     const data = await post(
       'https://api.groq.com/openai/v1/chat/completions',
       { Authorization: `Bearer ${key}` },
@@ -49,7 +49,8 @@ const adapters = {
           { role: 'system', content: system },
           { role: 'user', content: user },
         ],
-        max_completion_tokens: 4096,
+        // Kept small: the limit counts towards the provider's token quotas.
+        max_completion_tokens: maxTokens,
         ...(model.includes('gpt-oss') && { reasoning_effort: 'low' }),
         ...(json && { response_format: { type: 'json_object' } }),
       },
@@ -66,7 +67,7 @@ export function createProvider({ provider, geminiKey, groqKey, model }) {
   return {
     name: available ? provider : 'none',
     available,
-    async complete({ system, user, json = false, timeoutMs = 4000 }) {
+    async complete({ system, user, json = false, timeoutMs = 4000, maxTokens }) {
       if (!available) throw new ProviderError('No LLM provider configured');
       const text = await adapters[provider]({
         key,
@@ -75,6 +76,7 @@ export function createProvider({ provider, geminiKey, groqKey, model }) {
         user,
         json,
         timeoutMs,
+        maxTokens,
       });
       if (!text) throw new ProviderError('LLM returned no text');
       return text;

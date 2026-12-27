@@ -8,6 +8,7 @@ import { OAuth2Client } from 'google-auth-library';
 import jwt from 'jsonwebtoken';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createBudget } from '../src/ai/budget.js';
 import { createCommentaryWorker } from '../src/ai/commentary.js';
 import { createEngine } from '../src/engine/simulator.js';
 import { seed } from '../src/seed.js';
@@ -63,7 +64,7 @@ describe.skipIf(!url)('integration', () => {
 
   async function reset() {
     await prisma.$executeRawUnsafe(
-      'TRUNCATE "Ball","Innings","Prediction","ChatMessage","User","Match" RESTART IDENTITY CASCADE',
+      'TRUNCATE "Ball","Innings","Prediction","ChatMessage","User","Match","AiRequest" RESTART IDENTITY CASCADE',
     );
     await seed(prisma, config);
   }
@@ -454,6 +455,44 @@ describe.skipIf(!url)('integration', () => {
       const statuses = [];
       for (let i = 0; i < 12; i += 1) statuses.push((await ask('What is the score?')).status);
       expect(statuses).toContain(429);
+    });
+
+    it('calls the model for commentary only when someone is watching and a call is due', async () => {
+      await tick('dot');
+      let clock = 0;
+      let viewers = 0;
+      let calls = 0;
+      const worker = createCommentaryWorker({
+        prisma,
+        publish() {},
+        rpm: 0.2, // fractional: one call in five minutes
+        now: () => clock,
+        hasViewers: () => viewers > 0,
+        provider: { available: true, complete: async () => ((calls += 1), '{"lines":[]}') },
+      });
+      await worker.tick();
+      expect(calls).toBe(0); // nobody watching
+      viewers = 1;
+      await worker.tick();
+      expect(calls).toBe(1);
+      await tick('dot');
+      clock += 299_000;
+      await worker.tick();
+      expect(calls).toBe(1); // not due yet
+      clock += 1_000;
+      await worker.tick();
+      expect(calls).toBe(2);
+    });
+
+    it('remembers requests already sent after a restart', async () => {
+      const limits = { total: 3, commentary: 1 };
+      const first = createBudget({ prisma, limits });
+      await first.load();
+      expect(await first.take('commentary')).toBe(true);
+      const restarted = createBudget({ prisma, limits });
+      await restarted.load();
+      expect(await restarted.take('commentary')).toBe(false);
+      expect(await restarted.take('ask')).toBe(true);
     });
   });
 });

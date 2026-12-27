@@ -56,7 +56,7 @@ Reject insults, harassment, hate, threats, sexual content, self-harm encourageme
 Allow ordinary banter and criticism of play. Reply with JSON only: {"allowed":true|false,"category":"ok|abuse|hate|threat|sexual|spam"}`;
 
 /** @returns {Promise<{decision: 'allow'|'reject'|'hold', category: string}>} */
-export async function moderate(text, provider) {
+export async function moderate(text, provider, request = {}) {
   if (isAbusive(text)) return { decision: 'reject', category: 'abuse' };
 
   if (provider.available) {
@@ -67,13 +67,15 @@ export async function moderate(text, provider) {
           user: JSON.stringify({ message: text }),
           json: true,
           timeoutMs: 3500,
+          kind: 'moderation',
+          ...request,
         }),
       );
       if (typeof reply.allowed === 'boolean') {
         return { decision: reply.allowed ? 'allow' : 'reject', category: String(reply.category ?? 'ok') };
       }
     } catch (error) {
-      if (error.code !== 'CIRCUIT_OPEN') console.error(`Moderation provider: ${error.message}`);
+      if (!['CIRCUIT_OPEN', 'BUDGET'].includes(error.code)) console.error(`Moderation provider: ${error.message}`);
     }
   }
   return isClearlySafe(text) ? { decision: 'allow', category: 'ok' } : { decision: 'hold', category: 'unverified' };

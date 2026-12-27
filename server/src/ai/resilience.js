@@ -14,7 +14,7 @@ function classify(error) {
 }
 
 /** True when a call was skipped without reaching the provider. */
-export const wasSkipped = (error) => error.code === 'CIRCUIT_OPEN' || error.code === 'BUSY';
+export const wasSkipped = (error) => ['CIRCUIT_OPEN', 'BUSY', 'BUDGET'].includes(error.code);
 
 export function createResilientProvider(base, options = {}) {
   const {
@@ -74,12 +74,14 @@ export function createResilientProvider(base, options = {}) {
     if (low) lowInFlight += 1;
     else highInFlight += 1;
     try {
-      const text = await attemptWithRetries(request, halfOpen ? 1 : low ? 3 : 2);
+      const text = await attemptWithRetries(request, halfOpen || low ? 1 : 2);
       failures = 0;
       openUntil = 0;
       cooldown = cooldownMs;
       return text;
     } catch (error) {
+      // A spent budget is not a provider failure: it must not open the circuit.
+      if (wasSkipped(error)) throw error;
       const kind = classify(error);
       failures += 1;
       if (kind === 'rate') open(Math.max(error.retryAfterMs ?? 0, cooldown));
@@ -97,7 +99,7 @@ export function createResilientProvider(base, options = {}) {
     name: base.name,
     available: base.available,
     complete,
-    /** 'off' (not configured), 'ok', or 'degraded' (recent failures or cooling down). */
-    state: () => (!base.available ? 'off' : failures || openUntil ? 'degraded' : 'ok'),
+    /** 'off' (not configured), 'ok', or 'degraded' (failures, cooling down or no requests left). */
+    state: () => (!base.available ? 'off' : failures || openUntil || base.exhausted?.() ? 'degraded' : 'ok'),
   };
 }

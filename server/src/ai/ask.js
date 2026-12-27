@@ -155,7 +155,12 @@ export async function askMatch({ question, balls, provider }) {
 
   try {
     const text = (
-      await provider.complete({ system: SYSTEM, user: JSON.stringify({ question, facts: verified }), timeoutMs: 4000 })
+      await provider.complete({
+        system: SYSTEM,
+        user: JSON.stringify({ question, facts: verified }),
+        timeoutMs: 4000,
+        kind: 'ask',
+      })
     ).trim();
     return answerIsGrounded(text, verified) ? text : verified;
   } catch (error) {

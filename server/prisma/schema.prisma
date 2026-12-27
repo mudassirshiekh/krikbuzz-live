@@ -118,3 +118,12 @@ model ChatMessage {
   @@index([userId, createdAt])
   @@index([matchId, status, id])
 }
+
+// One row per request sent to the LLM in the last day (see src/ai/budget.js).
+model AiRequest {
+  id        Int      @id @default(autoincrement())
+  kind      String
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+}
