@@ -1,0 +1,53 @@
+import { PrismaClient } from '@prisma/client';
+import { createCommentaryWorker } from './ai/commentary.js';
+import { loadConfig } from './config.js';
+import { runAsLeader } from './engine/leader.js';
+import { startClock } from './engine/simulator.js';
+import { seed } from './seed.js';
+import { createServices } from './server.js';
+import { reviewHeld } from './services/chat.js';
+
+const config = loadConfig();
+const prisma = new PrismaClient();
+await seed(prisma, config);
+
+const { server, hub, engine, provider } = createServices({ prisma, config });
+
+const worker = createCommentaryWorker({
+  prisma,
+  provider,
+  rpm: config.ai.commentaryRpm,
+  publish: (matchId, message) => hub.publish(matchId, message),
+});
+
+// The simulator and background jobs run only in the process holding the lock.
+const stopLeader = runAsLeader({
+  databaseUrl: config.databaseUrl,
+  start() {
+    const stopClock = config.simulatorEnabled ? startClock(engine, { tickMs: config.tickMs }) : () => {};
+    worker.start();
+    const review = setInterval(
+      () => reviewHeld({ prisma, provider, hub }).catch((e) => console.error('Held review:', e.message)),
+      10_000,
+    );
+    return () => {
+      stopClock();
+      worker.stop();
+      clearInterval(review);
+    };
+  },
+});
+
+server.listen(config.port, () => {
+  console.log(`Krikbuzz Live on http://localhost:${config.port} (AI: ${provider.name})`);
+});
+
+async function shutdown() {
+  stopLeader();
+  hub.close();
+  server.close();
+  await prisma.$disconnect();
+  process.exit(0);
+}
+process.on('SIGINT', shutdown);
+process.on('SIGTERM', shutdown);

@@ -1,0 +1,24 @@
+{
+  "name": "krikbuzz-live",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "workspaces": [
+    "server",
+    "web"
+  ],
+  "engines": {
+    "node": ">=20.19"
+  },
+  "scripts": {
+    "dev": "concurrently -k -n server,web -c blue,green \"npm run dev -w server\" \"npm run dev -w web\"",
+    "build": "npm run db:generate -w server && npm run build -w web",
+    "start": "npm run start -w server",
+    "db:setup": "npm run db:setup -w server",
+    "test": "npm test -w server",
+    "load-test": "node scripts/load-test.js"
+  },
+  "devDependencies": {
+    "concurrently": "^10.1.0"
+  }
+}

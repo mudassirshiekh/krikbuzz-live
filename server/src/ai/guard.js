@@ -1,0 +1,63 @@
+// Checks that model output does not state anything the verified facts do not.
+import { ALL_PLAYERS, TEAMS } from '../engine/teams.js';
+
+export const numbersIn = (text) => (text.match(/\d+(?:\.\d+)?/g) ?? []).map(Number);
+
+const NUMBER_WORDS =
+  /\b(zero|one|two|three|five|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|dozen|first-ball|double|triple|hat-?trick|century)\b/i;
+
+/** Spelled-out quantities would bypass the digit check. "four"/"six" name boundaries, so callers check them. */
+export const hasNumberWords = (text) => NUMBER_WORDS.test(text);
+
+const nameParts = (name) => [name, ...name.split(' ')];
+
+export function playersIn(text) {
+  const lower = text.toLowerCase();
+  return ALL_PLAYERS.filter((player) =>
+    nameParts(player).some((part) => new RegExp(`\\b${part.toLowerCase()}\\b`).test(lower)),
+  );
+}
+
+export function teamsIn(text) {
+  const lower = text.toLowerCase();
+  return TEAMS.filter((t) => t.name.toLowerCase().split(' ').some((w) => lower.includes(w))).map((t) => t.name);
+}
+
+/** True when `text` only uses numbers, players and cricket events supported by one delivery. */
+export function commentaryIsGrounded(text, ball) {
+  if (!text || text.length > 200 || hasNumberWords(text)) return false;
+
+  const allowed = new Set(
+    [
+      ball.runsBat, ball.extras, ball.runsBat + ball.extras, ball.score, ball.wickets, ball.over,
+      ball.over - 1, ball.ballInOver, Number(`${ball.over - 1}.${ball.ballInOver}`), ball.target,
+    ].filter((n) => n !== null && n !== undefined),
+  );
+  if (numbersIn(text).some((n) => !allowed.has(n))) return false;
+
+  const involved = new Set([ball.striker, ball.nonStriker, ball.bowler, ball.dismissed]);
+  if (playersIn(text).some((p) => !involved.has(p))) return false;
+
+  if (!ball.wicket && /\b(out|wicket|bowled|caught|lbw|stumped|dismiss\w*|departs)\b/i.test(text)) return false;
+  if (ball.runsBat !== 6 && /\b(six|sixer|maximum)\b/i.test(text)) return false;
+  if (ball.runsBat !== 4 && /\b(four|boundary)\b/i.test(text)) return false;
+  return true;
+}
+
+/** True when a rephrased answer keeps exactly the figures and names of the verified answer. */
+export function answerIsGrounded(text, verified) {
+  if (!text || text.length > 400 || hasNumberWords(text)) return false;
+
+  const same = (a, b) => {
+    const x = new Set(a);
+    const y = new Set(b);
+    return x.size === y.size && [...x].every((v) => y.has(v));
+  };
+  if (!same(numbersIn(text), numbersIn(verified))) return false;
+  if (!same(playersIn(text), playersIn(verified))) return false;
+  if (teamsIn(text).some((t) => !teamsIn(verified).includes(t))) return false;
+
+  // Cricket claims that must not appear unless the verified answer makes them.
+  const claims = [/\bsix(es)?\b/i, /\bfours?\b/i, /\bwickets?\b/i, /\brequired\b/i, /\b(won|wins|lost|tied)\b/i];
+  return claims.every((claim) => claim.test(verified) || !claim.test(text));
+}

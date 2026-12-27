@@ -1,0 +1,12 @@
+node_modules/
+dist/
+coverage/
+
+# secrets - never commit
+.env
+.env.*
+!.env.example
+
+*.log
+load-test-results.json
+.DS_Store

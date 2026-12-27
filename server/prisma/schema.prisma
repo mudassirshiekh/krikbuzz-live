@@ -1,0 +1,119 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  FAN
+  ADMIN
+}
+
+model User {
+  id           String        @id @default(cuid())
+  email        String        @unique
+  name         String
+  passwordHash String
+  role         Role          @default(FAN)
+  createdAt    DateTime      @default(now())
+  predictions  Prediction[]
+  messages     ChatMessage[]
+}
+
+model Match {
+  id               String  @id
+  // Last committed delivery sequence. Only ever incremented.
+  lastSeq          Int     @default(0)
+  // Globally increasing innings number (1,2 = first match, 3,4 = second ...)
+  inningsNo        Int     @default(0)
+  // Highest over (1-based) of the current innings that has received a delivery
+  startedOver      Int     @default(0)
+  inningsComplete  Boolean @default(false)
+}
+
+model Innings {
+  matchId     String
+  inningsNo   Int
+  cycle       Int
+  battingTeam String
+  bowlingTeam String
+  target      Int?
+  completed   Boolean  @default(false)
+  finalScore  Int?
+  createdAt   DateTime @default(now())
+
+  @@id([matchId, inningsNo])
+}
+
+model Ball {
+  id               Int      @id @default(autoincrement())
+  matchId          String
+  seq              Int
+  cycle            Int
+  inningsNo        Int
+  over             Int
+  ballInOver       Int
+  legal            Boolean
+  striker          String
+  nonStriker       String
+  bowler           String
+  runsBat          Int
+  extras           Int
+  extraType        String?
+  wicket           String?
+  dismissed        String?
+  freeHit          Boolean
+  score            Int
+  wickets          Int
+  legalBalls       Int
+  battingTeam      String
+  bowlingTeam      String
+  target           Int?
+  inningsComplete  Boolean
+  result           String?
+  commentary       String
+  // Durable AI commentary job: pending -> done | failed | unavailable
+  aiStatus         String   @default("pending")
+  aiAttempts       Int      @default(0)
+  aiCommentary     String?
+  createdAt        DateTime @default(now())
+
+  @@unique([matchId, seq])
+  @@index([matchId, cycle])
+  @@index([matchId, inningsNo, over])
+  @@index([aiStatus, id])
+}
+
+model Prediction {
+  id         Int       @id @default(autoincrement())
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  matchId    String
+  inningsNo  Int
+  over       Int
+  bucket     String
+  status     String    @default("PENDING") // PENDING | SETTLED | VOID
+  actualRuns Int?
+  points     Int?
+  createdAt  DateTime  @default(now())
+  settledAt  DateTime?
+
+  @@unique([userId, matchId, inningsNo, over])
+  @@index([matchId, inningsNo, over, status])
+}
+
+model ChatMessage {
+  id        Int      @id @default(autoincrement())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  matchId   String
+  text      String
+  status    String   @default("PENDING") // PENDING | VISIBLE | HELD | REJECTED
+  createdAt DateTime @default(now())
+
+  @@index([userId, createdAt])
+  @@index([matchId, status, id])
+}
