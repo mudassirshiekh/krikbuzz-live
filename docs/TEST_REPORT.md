@@ -56,6 +56,17 @@ The run left in production: one unused fan account (`Verify Bot`), one settled e
 
 This shows the key and model worked at first and then stopped. Free-tier quota or rate limiting is the likely cause, but it was **not confirmed**: the Railway logs were not available to this check. A local development server using Gemini was also running at the time; if it shares the key, it shares the quota. What held up: balls kept arriving, answers stayed correct, and unjudged chat was held.
 
+### Restart during a redeploy
+
+A later push redeployed the site (17:09 UTC). Observed from public endpoints:
+
+| Check | Result |
+|---|---|
+| Pause in deliveries | 7.8 s, once |
+| Health polls during the redeploy | No failures |
+| Sequence numbers across the restart | 1 to 478, no gaps or duplicates |
+| Gemini after the restart (circuit breaker reset) | Still unavailable: 0 of the 29 deliveries after it had Gemini lines, status `degraded` |
+
 ### Verified manually by the team on the live site
 
 Incognito access, live scoreboard updates, a real Google sign-in, voice input with a real microphone, and Ask the Match responses. The automated check above indicates that Ask responses at the time it ran were the deterministic ones.
