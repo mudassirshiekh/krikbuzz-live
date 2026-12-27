@@ -20,6 +20,8 @@ JSON everywhere. Protected endpoints use `Authorization: Bearer <token>`. Errors
 | `GET /api/matches/:id/summary` | `{summary: null}` or `{summary:{innings,team,total,highlights[3],source}}` |
 | `POST /api/matches/:id/ask` `{question}` | `{"answer":"…"}` · 429 after 12 a minute per address |
 
+The server keeps the newest `BALL_RETENTION` deliveries (default 100,000). On a longer-running server, `since=0` starts at the oldest one kept; `seq` numbers are never reset or reused.
+
 `user` is `{id,email,name,role}` with `role` `fan` or `admin`.
 
 ## Protected

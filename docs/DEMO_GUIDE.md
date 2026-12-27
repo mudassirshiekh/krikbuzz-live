@@ -3,7 +3,8 @@
 ## Before you start
 1. `npm run build && npm start`, then open http://localhost:4000.
 2. Have two windows: a desktop one and a narrow (phone-sized) one.
-3. The admin login is `ADMIN_EMAIL` / `ADMIN_PASSWORD` from your `.env`.
+3. Evaluator (fan) login: `evaluator@krikbuzz.demo` / `Krikbuzz-Demo-2026`, created when `DEMO_EMAIL` and `DEMO_PASSWORD` are set to these.
+4. The admin login is `ADMIN_EMAIL` / `ADMIN_PASSWORD` from your environment. It is private.
 
 ## Script
 
