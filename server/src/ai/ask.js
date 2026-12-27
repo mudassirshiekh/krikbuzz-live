@@ -107,7 +107,7 @@ export function verifiedAnswer(question, balls) {
   if (/(top|highest|leading|best)[- ]?(run[- ]?)?(scor|bat)|most runs|scored the most/.test(q)) {
     const { best, who } = leaders(batters, 'runs');
     if (!best) return 'No batter has scored a run in this match yet.';
-    return `${list(who.map((p) => `${p.name} (${plural(p.balls, 'ball')})`))} ${who.length > 1 ? 'are' : 'is'} the top scorer with ${plural(best, 'run')}.`;
+    return `${list(who.map((p) => `${p.name} (${plural(p.balls, 'ball')})`))} ${who.length > 1 ? 'are the top scorers' : 'is the top scorer'} with ${plural(best, 'run')}${who.length > 1 ? ' each' : ''}.`;
   }
   if (/last wicket|latest wicket|who (got|was|is) (out|dismissed)/.test(q)) {
     const last = selected.balls.findLast((b) => b.wicket);

@@ -1,6 +1,6 @@
 // Network first, cache as fallback: the app shell and the public match data stay
 // readable offline. Authenticated requests are never cached.
-const CACHE = 'krikbuzz-v1';
+const CACHE = 'krikbuzz-v2';
 const PUBLIC_API = /^\/api\/matches\/demo(\/(leaderboard|chat|summary))?$/;
 
 self.addEventListener('install', (event) => {

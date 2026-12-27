@@ -1,7 +1,6 @@
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { scorecard } from '../../../shared/cricket.js';
-
-const COLORS = ['#3987e5', '#199e70'];
+import { teamColor } from './TeamCrest.jsx';
 
 export default function RunRateChart({ balls }) {
   const numbers = [...new Set(balls.map((b) => b.innings))];
@@ -23,24 +22,24 @@ export default function RunRateChart({ balls }) {
       ) : (
         <>
           <div className="h-56" role="img" aria-label="Line chart of run rate after each over">
-            <ResponsiveContainer width="100%" height="100%">
+            <ResponsiveContainer width="100%" height="100%" initialDimension={{ width: 320, height: 224 }}>
               <LineChart data={data} margin={{ top: 5, right: 8, bottom: 0, left: -20 }}>
-                <CartesianGrid stroke="#24314f" vertical={false} />
-                <XAxis dataKey="over" stroke="#9aa9c7" fontSize={12} tickLine={false} />
-                <YAxis stroke="#9aa9c7" fontSize={12} tickLine={false} axisLine={false} />
+                <CartesianGrid stroke="#273249" vertical={false} />
+                <XAxis dataKey="over" stroke="#9aa6bd" fontSize={12} tickLine={false} />
+                <YAxis stroke="#9aa6bd" fontSize={12} tickLine={false} axisLine={false} />
                 <Tooltip
-                  contentStyle={{ background: '#182340', border: '1px solid #24314f', borderRadius: 12 }}
+                  contentStyle={{ background: '#1b2435', border: '1px solid #273249', borderRadius: 12 }}
                   itemStyle={{ color: '#fff' }}
                   labelFormatter={(over) => `Over ${over}`}
                 />
                 <Legend formatter={(value) => <span style={{ color: '#fff', fontSize: 12 }}>{value}</span>} />
-                {series.map((s, i) => (
+                {series.map((s) => (
                   <Line
                     key={s.team}
                     dataKey={s.team}
-                    stroke={COLORS[i]}
+                    stroke={teamColor(s.team)}
                     strokeWidth={2}
-                    dot={{ r: 4, fill: COLORS[i], stroke: '#111a2e', strokeWidth: 2 }}
+                    dot={{ r: 4, fill: teamColor(s.team), stroke: '#131a27', strokeWidth: 2 }}
                     isAnimationActive={false}
                   />
                 ))}

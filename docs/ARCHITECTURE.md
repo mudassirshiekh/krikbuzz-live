@@ -48,7 +48,20 @@ Duplicate protection has three layers: a PostgreSQL advisory lock elects one sim
 
 The checks are conservative heuristics: they compare numbers, names and key cricket terms, not full meaning.
 
-Commentary jobs are processed in batches of up to 12 deliveries. A `429` leaves jobs pending and backs off; other errors are retried three times. Jobs are marked `unavailable` when no provider is configured.
+Commentary jobs are processed newest first in batches of up to 12 deliveries. The queue is bounded: jobs beyond 240 or older than 10 minutes become `expired`. A batch that fails for a reason other than rate limiting or an open circuit uses one of three attempts. Jobs are marked `unavailable` when no provider is configured.
+
+### Provider resilience (`ai/resilience.js`)
+
+| Mechanism | Behaviour |
+|---|---|
+| Deadline | Each call has one time budget covering all attempts (moderation 3.5 s, Ask 4 s, commentary 12 s, summary 15 s) |
+| Retries | Timeouts, network errors and 500/502/503/504: one retry for user requests, two for background work, exponential backoff with jitter |
+| 429 | No retry; circuit opens for `Retry-After` or the cooldown |
+| 400/401/403/404 | Treated as configuration errors; circuit opens for 5 minutes |
+| Circuit breaker | Opens after 3 failed calls; 30 s cooldown doubling to 5 minutes; a single probe closes it |
+| Priority | Background work runs one call at a time, waits while a user request is in flight, and lets user requests probe first |
+
+While the circuit is open, no request leaves the server: commentary and answers use verified text, and unverifiable chat messages are held. The innings summary returns verified text at once and prepares the AI wording in the background.
 
 ## Security
 

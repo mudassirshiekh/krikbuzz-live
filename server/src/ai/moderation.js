@@ -73,7 +73,7 @@ export async function moderate(text, provider) {
         return { decision: reply.allowed ? 'allow' : 'reject', category: String(reply.category ?? 'ok') };
       }
     } catch (error) {
-      console.error(`Moderation provider: ${error.message}`);
+      if (error.code !== 'CIRCUIT_OPEN') console.error(`Moderation provider: ${error.message}`);
     }
   }
   return isClearlySafe(text) ? { decision: 'allow', category: 'ok' } : { decision: 'hold', category: 'unverified' };

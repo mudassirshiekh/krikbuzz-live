@@ -8,11 +8,16 @@ export default function InningsSummary({ balls }) {
 
   useEffect(() => {
     let current = true;
-    api('/matches/demo/summary')
-      .then((data) => current && setSummary(data.summary))
-      .catch(() => {});
+    const load = () =>
+      api('/matches/demo/summary')
+        .then((data) => current && setSummary(data.summary))
+        .catch(() => {});
+    load();
+    // The AI wording is prepared in the background; look once more for it.
+    const again = setTimeout(load, 12_000);
     return () => {
       current = false;
+      clearTimeout(again);
     };
   }, [finished]);
 

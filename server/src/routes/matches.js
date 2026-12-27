@@ -25,7 +25,7 @@ const simulateSchema = z.object({
   count: z.number().int().min(1).max(12).default(1),
 });
 
-export function matchRoutes({ prisma, hub, engine, provider, auth }) {
+export function matchRoutes({ prisma, hub, engine, provider, auth, tickMs }) {
   const router = Router();
   const summarise = createSummariser(provider);
 
@@ -45,7 +45,7 @@ export function matchRoutes({ prisma, hub, engine, provider, auth }) {
   router.get('/:id', async (req, res) => {
     const match = await findMatch(req.params.id);
     const rows = await currentCycleRows(prisma, match.id);
-    res.json({ match: matchSummary(match, rows.at(-1)), balls: rows.map(ballMessage) });
+    res.json({ match: matchSummary(match, rows.at(-1)), balls: rows.map(ballMessage), timing: { tickMs } });
   });
 
   router.get('/:id/balls', async (req, res) => {

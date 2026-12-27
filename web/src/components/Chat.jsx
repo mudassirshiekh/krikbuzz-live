@@ -1,4 +1,4 @@
-import { Send } from 'lucide-react';
+import { MessagesSquare, Send } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../lib/api.js';
 
@@ -19,7 +19,7 @@ export default function Chat({ messages, token, userId, onSignIn }) {
     setNotice(null);
     try {
       const res = await api('/matches/demo/chat', { method: 'POST', token, body: { text } });
-      if (res.httpStatus === 202) setNotice({ tone: 'text-amber-300', text: res.message });
+      if (res.httpStatus === 202) setNotice({ tone: 'text-gold', text: res.message });
       setText('');
     } catch (error) {
       setNotice({ tone: 'text-danger', text: error.message });
@@ -31,8 +31,15 @@ export default function Chat({ messages, token, userId, onSignIn }) {
   return (
     <section className="card">
       <h2 className="card-title mb-2">Fan chat</h2>
-      <ul ref={list} aria-live="polite" className="h-64 space-y-2 overflow-y-auto pr-1">
-        {!messages.length && <li className="text-sm text-muted">Quiet in the stands. Say something!</li>}
+      <ul ref={list} aria-live="polite" className="h-56 space-y-2 overflow-y-auto pr-1">
+        {!messages.length && (
+          <li className="grid h-full place-items-center text-center text-sm text-muted">
+            <span>
+              <MessagesSquare className="mx-auto mb-2 size-7 text-line" />
+              Quiet in the stands. Start the conversation.
+            </span>
+          </li>
+        )}
         {messages.map((m) => (
           <li key={m.id} className={`rounded-xl px-3 py-1.5 text-sm ${m.userId === userId ? 'bg-electric/20' : 'bg-night'}`}>
             <span className="block text-xs font-semibold text-muted">{m.name}</span>

@@ -7,10 +7,11 @@ JSON everywhere. Protected endpoints use `Authorization: Bearer <token>`. Errors
 | Method and path | Response |
 |---|---|
 | `GET /api/health` | `{"status":"ok"}` |
+| `GET /api/ai/status` | `{"ai":"ok"}`, `"degraded"` or `"off"` |
 | `POST /api/auth/signup` `{email,password,name}` | 201 `{token,user}` · 400 · 409 `EMAIL_TAKEN` · 429 |
 | `POST /api/auth/login` `{email,password}` | 200 `{token,user}` · 401 · 429 |
 | `GET /api/matches` | `{matches:[{id,status,lastSeq,cycle,innings,battingTeam,score,wickets,overs,target,result,prediction:{innings,over,status}}]}` |
-| `GET /api/matches/:id` | `{match, balls:[…]}` for the current match cycle |
+| `GET /api/matches/:id` | `{match, balls:[…], timing:{tickMs}}` for the current match cycle |
 | `GET /api/matches/:id/balls?since=0` | `{balls:[…]}` with `seq > since`, ascending, at most 5000 |
 | `GET /api/matches/:id/leaderboard` | `{leaderboard:[{rank,userId,name,points,correct,played}]}` |
 | `GET /api/matches/:id/chat` | `{messages:[{id,userId,name,text,createdAt}]}` (last 50 visible) |

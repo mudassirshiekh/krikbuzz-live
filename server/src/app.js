@@ -19,8 +19,11 @@ export function createApp({ prisma, hub, engine, provider, config }) {
   app.use(express.json({ limit: '10kb' }));
 
   app.get('/api/health', (_req, res) => res.json({ status: 'ok' }));
+  app.get('/api/ai/status', (_req, res) =>
+    res.json({ ai: provider.state?.() ?? (provider.available ? 'ok' : 'off') }),
+  );
   app.use('/api/auth', authRoutes({ prisma, config, auth }));
-  app.use('/api/matches', matchRoutes({ prisma, hub, engine, provider, auth }));
+  app.use('/api/matches', matchRoutes({ prisma, hub, engine, provider, auth, tickMs: config.tickMs ?? 2500 }));
   app.use('/api', () => {
     throw new HttpError(404, 'Not found', 'NOT_FOUND');
   });

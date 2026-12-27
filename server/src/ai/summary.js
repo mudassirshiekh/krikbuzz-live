@@ -3,6 +3,7 @@
 import { scorecard, oversText } from '../../../shared/cricket.js';
 import { answerIsGrounded } from './guard.js';
 import { parseJson } from './provider.js';
+import { wasSkipped } from './resilience.js';
 
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
@@ -30,30 +31,47 @@ Keep every number (as digits) and name exactly, and add no other facts. Reply wi
 
 export function createSummariser(provider) {
   const cache = new Map();
+  const inFlight = new Set();
+  const failures = new Map();
 
-  return async function summarise(balls) {
+  async function reword(facts) {
+    const reply = parseJson(
+      await provider.complete({
+        system: SYSTEM,
+        user: JSON.stringify(facts.highlights),
+        json: true,
+        timeoutMs: 15_000,
+        priority: 'low',
+      }),
+    );
+    const grounded = facts.highlights.map((fact, i) => answerIsGrounded(String(reply.highlights?.[i] ?? ''), fact));
+    return {
+      ...facts,
+      highlights: facts.highlights.map((fact, i) => (grounded[i] ? reply.highlights[i] : fact)),
+      source: grounded.some(Boolean) ? 'ai' : 'stats',
+    };
+  }
+
+  /** Returns at once with verified text; the AI wording is prepared in the background. */
+  return function summarise(balls) {
     const facts = inningsHighlights(balls);
     const key = `${balls[0].matchId}:${facts.innings}:${balls.at(-1).seq}`;
     if (cache.has(key)) return cache.get(key);
 
-    const summary = { ...facts, source: 'stats' };
-    if (provider.available) {
-      try {
-        const reply = parseJson(
-          await provider.complete({ system: SYSTEM, user: JSON.stringify(facts.highlights), json: true, timeoutMs: 5000 }),
-        );
-        const grounded = facts.highlights.map((fact, i) => answerIsGrounded(String(reply.highlights?.[i] ?? ''), fact));
-        if (grounded.some(Boolean)) {
-          summary.highlights = facts.highlights.map((fact, i) => (grounded[i] ? reply.highlights[i] : fact));
-          summary.source = 'ai';
-        }
-      } catch (error) {
-        console.error(`Innings summary provider: ${error.message}`);
-        return summary; // not cached, so a later request can try again
-      }
+    if (provider.available && !inFlight.has(key) && (failures.get(key) ?? 0) < 3) {
+      inFlight.add(key);
+      reword(facts)
+        .then((summary) => {
+          cache.set(key, summary);
+          if (cache.size > 20) cache.delete(cache.keys().next().value);
+        })
+        .catch((error) => {
+          if (wasSkipped(error)) return;
+          failures.set(key, (failures.get(key) ?? 0) + 1);
+          console.error(`Innings summary provider: ${error.message}`);
+        })
+        .finally(() => inFlight.delete(key));
     }
-    cache.set(key, summary);
-    if (cache.size > 20) cache.delete(cache.keys().next().value);
-    return summary;
+    return { ...facts, source: 'stats' };
   };
 }

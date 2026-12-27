@@ -3,12 +3,13 @@ import { createServer } from 'node:http';
 import { createApp } from './app.js';
 import { createEngine } from './engine/simulator.js';
 import { createProvider } from './ai/provider.js';
+import { createResilientProvider } from './ai/resilience.js';
 import { createHub } from './realtime/hub.js';
 import { ballMessage } from './realtime/messages.js';
 import { fetchBalls, getLastSeq } from './services/matches.js';
 import { getLeaderboard } from './services/predictions.js';
 
-export function createServices({ prisma, config, provider = createProvider(config.ai), rng }) {
+export function createServices({ prisma, config, provider = createResilientProvider(createProvider(config.ai)), rng }) {
   const matchId = 'demo';
   const hub = createHub({
     getLastSeq: (id) => getLastSeq(prisma, id),

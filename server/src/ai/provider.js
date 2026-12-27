@@ -2,9 +2,10 @@
 const DEFAULT_MODELS = { gemini: 'gemini-3.5-flash-lite', groq: 'openai/gpt-oss-20b' };
 
 export class ProviderError extends Error {
-  constructor(message, status) {
+  constructor(message, status, retryAfterMs) {
     super(message);
     this.status = status;
+    this.retryAfterMs = retryAfterMs;
   }
 }
 
@@ -16,7 +17,10 @@ async function post(url, headers, body, timeoutMs) {
     signal: AbortSignal.timeout(timeoutMs),
   });
   // Response bodies are not echoed: they can contain request details.
-  if (!res.ok) throw new ProviderError(`LLM request failed with status ${res.status}`, res.status);
+  if (!res.ok) {
+    const retryAfter = Number(res.headers.get('retry-after')) * 1000 || undefined;
+    throw new ProviderError(`LLM request failed with status ${res.status}`, res.status, retryAfter);
+  }
   return res.json();
 }
 

@@ -13,6 +13,8 @@ export function useLiveMatch() {
   const [status, setStatus] = useState('connecting');
   const [loading, setLoading] = useState(true);
   const [event, setEvent] = useState(null);
+  // Server delivery interval and when the latest live ball arrived (for the countdown).
+  const [clock, setClock] = useState({ tickMs: 2500, seq: 0, at: 0 });
   const feed = useRef({ lastSeq: 0, balls: [] });
 
   useEffect(() => {
@@ -60,6 +62,7 @@ export function useLiveMatch() {
       setBalls(feed.current.balls);
       setLeaderboard(board.leaderboard);
       setMessages(chat.messages);
+      if (snapshot.timing) setClock((c) => ({ ...c, tickMs: snapshot.timing.tickMs }));
     };
 
     const scheduleReconnect = () => {
@@ -87,7 +90,10 @@ export function useLiveMatch() {
           const { gap, appended } = apply([message]);
           if (gap) fillGap();
           const ball = appended.at(-1);
-          if (message.sentAt && ball && (ball.wicket || ball.runsBat === 4 || ball.runsBat === 6)) setEvent(ball);
+          if (message.sentAt && ball) {
+            setClock((c) => ({ ...c, seq: ball.seq, at: Date.now() }));
+            if (ball.wicket || ball.runsBat === 4 || ball.runsBat === 6 || ball.inningsComplete) setEvent(ball);
+          }
         } else if (message.type === 'commentary') {
           const list = feed.current.balls.map((b) =>
             b.seq === message.forSeq ? { ...b, commentary: message.commentary, commentarySource: 'ai' } : b,
@@ -147,5 +153,5 @@ export function useLiveMatch() {
     };
   }, []);
 
-  return { balls, leaderboard, messages, status, loading, event };
+  return { balls, leaderboard, messages, status, loading, event, clock };
 }

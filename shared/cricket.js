@@ -120,6 +120,16 @@ export function replayInnings(initial, balls) {
   return balls.reduce((state, ball) => applyDelivery(state, ball).state, initial);
 }
 
+/** [striker, nonStriker] for the delivery after `ball`; null is a batter still to come in. */
+export function nextCrease(ball) {
+  let crease = [ball.striker, ball.nonStriker];
+  const penalty = ball.extraType === 'wide' || ball.extraType === 'noball' ? 1 : 0;
+  if ((ball.runsBat + ball.extras - penalty) % 2 === 1) crease.reverse();
+  if (ball.wicket) crease = crease.map((name) => (name === ball.dismissed ? null : name));
+  if (ball.legal && ball.legalBalls % 6 === 0) crease.reverse();
+  return crease;
+}
+
 export function matchResult({ battingTeam, bowlingTeam, target, score, wickets }) {
   if (score >= target) {
     const left = MAX_WICKETS - wickets;

@@ -2,10 +2,11 @@ import { Lock, LockOpen, Trophy } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { BUCKETS, predictionWindow } from '../../../shared/cricket.js';
 import { api } from '../lib/api.js';
+import Countdown from './Countdown.jsx';
 
 const inningsLabel = (n) => `Match ${Math.ceil(n / 2)}, ${n % 2 ? '1st' : '2nd'} innings`;
 
-export function Predictions({ lastBall, leaderboard, token, user, onSignIn }) {
+export function Predictions({ lastBall, clock, live, leaderboard, token, user, onSignIn }) {
   const [mine, setMine] = useState([]);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -49,12 +50,14 @@ export function Predictions({ lastBall, leaderboard, token, user, onSignIn }) {
   return (
     <section className="card">
       <h2 className="card-title">Predict the over</h2>
-      <p className="mt-1 flex items-center gap-2 text-sm font-semibold text-live">
+      <p className="mt-1 flex items-center gap-2 font-display text-2xl font-bold text-live">
         <LockOpen className="size-4" /> Open: over {open.over}
       </p>
       <p className="text-xs text-muted">
         {inningsLabel(open.innings)} · locks when its first ball is bowled · exact 10 pts, adjacent 3
       </p>
+
+      {live && <Countdown lastBall={lastBall} clock={clock} />}
 
       <div role="group" aria-label={`Runs in over ${open.over}`} className="mt-3 grid grid-cols-3 gap-2">
         {BUCKETS.map((bucket) => (
@@ -63,7 +66,7 @@ export function Predictions({ lastBall, leaderboard, token, user, onSignIn }) {
             disabled={busy || Boolean(picked) || (user && user.role !== 'fan')}
             aria-pressed={picked?.bucket === bucket}
             onClick={() => (token ? predict(bucket) : onSignIn())}
-            className={picked?.bucket === bucket ? 'btn bg-live text-night !opacity-100' : 'btn-ghost'}
+            className={`score-digits !min-h-14 !text-2xl ${picked?.bucket === bucket ? 'btn bg-gold text-night !opacity-100' : 'btn-ghost'}`}
           >
             {bucket}
           </button>
@@ -103,7 +106,7 @@ export function Leaderboard({ rows, userId }) {
   return (
     <section className="card">
       <h2 className="card-title flex items-center gap-2">
-        <Trophy className="size-4 text-amber-300" /> Leaderboard
+        <Trophy className="size-4 text-gold" /> Leaderboard
       </h2>
       {!rows.length ? (
         <p className="mt-2 text-sm text-muted">No settled predictions yet. Be the first on the board.</p>
@@ -114,10 +117,12 @@ export function Leaderboard({ rows, userId }) {
               key={row.userId}
               className={`flex items-center gap-3 rounded-lg px-2 py-1.5 text-sm ${row.userId === userId ? 'bg-electric/20' : ''}`}
             >
-              <span className="w-5 text-right font-bold text-muted">{row.rank}</span>
+              <span className={`score-digits grid size-7 place-items-center rounded-full text-base ${['bg-gold text-night', 'bg-slate-300 text-night', 'bg-amber-700 text-white'][row.rank - 1] ?? 'text-muted'}`}>
+                {row.rank}
+              </span>
               <span className="min-w-0 flex-1 truncate">{row.name}</span>
               <span className="text-xs text-muted">{row.correct}/{row.played} exact</span>
-              <span className="w-10 text-right font-bold tabular-nums">{row.points}</span>
+              <span className="score-digits w-10 text-right text-xl">{row.points}</span>
             </li>
           ))}
         </ol>

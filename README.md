@@ -41,6 +41,8 @@ The server serves the built web app, the REST API and the WebSocket from one por
 
 Without an AI key everything still works: commentary and answers use deterministic text, and chat messages that cannot be judged safely are held.
 
+The same fallbacks apply when the provider is failing: calls are retried within a time limit and then paused by a circuit breaker, live deliveries are never delayed, and the UI shows an "AI busy" indicator.
+
 ## Tests and load test
 
 ```bash
