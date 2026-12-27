@@ -14,12 +14,21 @@ import { seed } from '../src/seed.js';
 import { createServices } from '../src/server.js';
 import { createGoogleVerifier } from '../src/services/google.js';
 import { settleOver } from '../src/services/predictions.js';
+import { MIN_BALL_RETENTION, pruneBalls } from '../src/services/retention.js';
 
 dotenv.config({ path: fileURLToPath(new URL('../../.env', import.meta.url)), quiet: true });
 const url = process.env.TEST_DATABASE_URL;
 
 if (url && !new URL(url).pathname.includes('test')) {
   throw new Error('Refusing to run: the TEST_DATABASE_URL database name must contain "test"');
+}
+
+const database = (value) => {
+  const { hostname, port, pathname } = new URL(value);
+  return `${hostname}:${port || 5432}${pathname}`;
+};
+if (url && process.env.DATABASE_URL && database(url) === database(process.env.DATABASE_URL)) {
+  throw new Error('Refusing to run: TEST_DATABASE_URL points at the application database');
 }
 
 // The real Google library verifies these tokens; only its public certificate is replaced.
@@ -122,6 +131,17 @@ describe.skipIf(!url)('integration', () => {
       expect((await api.post('/api/auth/login').send({ email: user.email, password: 'wrong-password' })).status).toBe(401);
       const ok = await api.post('/api/auth/login').send({ email: user.email, password: 'password-123' });
       expect(ok.body).toMatchObject({ token: expect.any(String), user: { email: user.email } });
+    });
+
+    it('seeds a shared evaluator login that is only ever a fan', async () => {
+      const demo = { demoEmail: 'evaluator@test.local', demoPassword: 'demo-password-1' };
+      await seed(prisma, { ...config, ...demo });
+      await seed(prisma, { ...config, ...demo }); // safe to run on every start
+      const res = await api.post('/api/auth/login').send({ email: demo.demoEmail, password: demo.demoPassword });
+      expect(res.body.user.role).toBe('fan');
+      expect((await api.post('/api/matches/demo/simulate').set(bearer(res.body))).status).toBe(403);
+      const asAdmin = { ...config, ...demo, demoEmail: config.adminEmail };
+      await expect(seed(prisma, asAdmin)).rejects.toThrow('must not be an admin');
     });
 
     it('enforces tokens and roles on protected endpoints', async () => {
@@ -286,6 +306,27 @@ describe.skipIf(!url)('integration', () => {
       expect(seqs).toEqual(Array.from({ length: 18 }, (_, i) => 31 + i));
       expect(latencies.length).toBeGreaterThan(0);
       expect(Math.max(...latencies)).toBeLessThan(1000);
+    });
+  });
+
+  describe('ball retention', () => {
+    it('drops only the oldest deliveries and never reuses a sequence number', async () => {
+      await reset();
+      const [first] = await tick('dot');
+      const template = await prisma.ball.findFirst({ where: { seq: first.seq } });
+      const last = first.seq + MIN_BALL_RETENTION + 5;
+      await prisma.ball.createMany({
+        data: Array.from({ length: last - first.seq }, (_, i) => ({ ...template, id: undefined, inningsNo: 0, seq: first.seq + 1 + i })),
+      });
+      await prisma.match.update({ where: { id: 'demo' }, data: { lastSeq: last } });
+
+      expect(await pruneBalls(prisma, 'demo', 0)).toBe(0);
+      expect(await pruneBalls(prisma, 'demo', 1)).toBe(last - MIN_BALL_RETENTION); // floor applies
+      const { balls } = (await api.get('/api/matches/demo/balls?since=0')).body;
+      expect(balls).toHaveLength(MIN_BALL_RETENTION);
+      expect(balls.at(-1).seq).toBe(last);
+      expect((await tick('dot'))[0].seq).toBe(last + 1);
+      await reset();
     });
   });
 

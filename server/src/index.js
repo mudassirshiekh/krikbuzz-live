@@ -6,6 +6,7 @@ import { startClock } from './engine/simulator.js';
 import { seed } from './seed.js';
 import { createServices } from './server.js';
 import { reviewHeld } from './services/chat.js';
+import { pruneBalls } from './services/retention.js';
 
 const config = loadConfig();
 const prisma = new PrismaClient();
@@ -30,15 +31,20 @@ const stopLeader = runAsLeader({
       () => reviewHeld({ prisma, provider, hub }).catch((e) => console.error('Held review:', e.message)),
       10_000,
     );
+    const prune = () =>
+      pruneBalls(prisma, 'demo', config.ballRetention).catch((e) => console.error('Ball retention:', e.message));
+    prune();
+    const retention = setInterval(prune, 10 * 60_000);
     return () => {
       stopClock();
       worker.stop();
       clearInterval(review);
+      clearInterval(retention);
     };
   },
 });
 
-server.listen(config.port, () => {
+server.listen(config.port, config.host, () => {
   console.log(`Krikbuzz Live on http://localhost:${config.port} (AI: ${provider.name})`);
 });
 
