@@ -23,9 +23,43 @@ export function teamsIn(text) {
   return TEAMS.filter((t) => t.name.toLowerCase().split(' ').some((w) => lower.includes(w))).map((t) => t.name);
 }
 
+const RUN_WORDS = { one: 1, two: 2, three: 3 };
+const SPELLED_RUNS = /\b(one|two|three)\b/gi;
+
+const mention = (name) => `(?:${[name, ...name.split(' ')].join('|')})(?:'s)?`;
+
+/** True when a line puts the bowler or the batter in the other one's place. */
+function swapsRoles(text, ball) {
+  const bowler = mention(ball.bowler);
+  const batter = mention(ball.striker);
+  const bats = 'hits?|smash\\w*|scores?|scored|drives?|pulls?|sweeps?|manages?|collects?|adds?';
+  const rules = [
+    // The bowler does not bat. "takes" is left out on a wicket: bowlers take wickets.
+    `\\b${bowler}\\s+(?:\\w+\\s+)?(?:${bats}${ball.wicket ? '' : '|takes?'})\\b`,
+    `\\b${batter}\\s+(?:\\w+\\s+)?(?:bowls?|delivers?|makes a dot ball)\\b`,
+    // A delivery goes to the batter, and runs come off the bowler.
+    `\\bto\\s+${bowler}\\b`,
+    `\\boff\\s+${batter}\\b`,
+  ];
+  // The fielder is not recorded, so a catch, stumping or run out cannot be credited.
+  if (['caught', 'stumped', 'runout'].includes(ball.wicket)) {
+    rules.push(
+      `\\b(?:caught|stumped|run out)\\b[^.!,]*\\bby\\s+${bowler}\\b`,
+      `\\b${bowler}\\s+(?:\\w+\\s+)?(?:catches|stumps|runs? out|ran out)\\b`,
+    );
+  }
+  return rules.some((rule) => new RegExp(rule, 'i').test(text));
+}
+
 /** True when `text` only uses numbers, players and cricket events supported by one delivery. */
 export function commentaryIsGrounded(text, ball) {
-  if (!text || text.length > 200 || hasNumberWords(text)) return false;
+  if (!text || text.length > 200 || swapsRoles(text, ball)) return false;
+
+  // "one run" is normal commentary: allowed only when it matches this delivery's runs.
+  const runs = [ball.runsBat, ball.extras, ball.runsBat + ball.extras];
+  const spelled = text.match(SPELLED_RUNS) ?? [];
+  if (spelled.some((word) => !runs.includes(RUN_WORDS[word.toLowerCase()]))) return false;
+  if (hasNumberWords(text.replace(SPELLED_RUNS, ''))) return false;
 
   const allowed = new Set(
     [

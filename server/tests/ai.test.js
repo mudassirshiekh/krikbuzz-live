@@ -82,6 +82,35 @@ describe('Ask the Match grounding', () => {
   });
 });
 
+describe('commentary roles (lines seen from the live model)', () => {
+  const ball = (extra) => ({
+    striker: 'Kabir Shah', nonStriker: 'Arjun Mehta', bowler: 'Rehan Mirza', runsBat: 1, extras: 0,
+    wicket: null, dismissed: null, score: 40, wickets: 2, over: 5, ballInOver: 3, target: null, ...extra,
+  });
+
+  it('rejects a bowler who bats, a batter who bowls and an unrecorded fielder', () => {
+    const wrong = [
+      ['Rehan Mirza hits a four off Kabir Shah.', { runsBat: 4 }],
+      ['Rehan Mirza hits a single to Kabir Shah.', {}],
+      ['Kabir Shah makes a dot ball to Rehan Mirza.', { runsBat: 0 }],
+      ['Kabir Shah run out by Rehan Mirza, wicket.', { runsBat: 0, wicket: 'runout', dismissed: 'Kabir Shah' }],
+      ['Caught Kabir Shah by Rehan Mirza, wicket.', { runsBat: 0, wicket: 'caught', dismissed: 'Kabir Shah' }],
+      ['Kabir Shah takes two runs off Rehan Mirza.', {}],
+    ];
+    for (const [line, extra] of wrong) expect(commentaryIsGrounded(line, ball(extra)), line).toBe(false);
+  });
+
+  it('accepts correct roles, including spelled-out runs that match', () => {
+    const right = [
+      ['Kabir Shah takes one run off Rehan Mirza.', {}],
+      ['Rehan Mirza bowls, Kabir Shah hits a single.', {}],
+      ['Rehan Mirza bowls a dot ball to Kabir Shah.', { runsBat: 0 }],
+      ['Kabir Shah is bowled! Rehan Mirza takes the wicket.', { runsBat: 0, wicket: 'bowled', dismissed: 'Kabir Shah' }],
+    ];
+    for (const [line, extra] of right) expect(commentaryIsGrounded(line, ball(extra)), line).toBe(true);
+  });
+});
+
 describe('commentary grounding', () => {
   const six = balls[0];
 

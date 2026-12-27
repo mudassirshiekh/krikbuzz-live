@@ -5,14 +5,15 @@ import { parseJson } from './provider.js';
 import { wasSkipped } from './resilience.js';
 
 const SYSTEM = `You are a lively cricket commentator. For every delivery in the JSON input write one line of at most 18 words.
-Vary the wording and energy between lines and do not always start with a name. Use only the facts of that delivery. Write any quantity in digits. Do not invent shot types, fielders, field positions or statistics.
+Roles matter. The bowler only bowls. The batter faces the ball, and only the batter hits, scores or takes runs: never write that the bowler hit or scored, or that the ball went to the bowler. Never say who caught, stumped or ran out a batter.
+Vary the wording and energy between lines and do not always start with a name. Use only the facts of that delivery. Write quantities as digits (1, not one). Say "bowls" for a delivery and use "bowled" only when the wicket is bowled. Do not invent shot types, fielders, field positions or statistics.
 Reply with JSON only: {"lines":[{"seq":<number>,"text":"<line>"}]}`;
 
 const MAX_ATTEMPTS = 3;
 // The queue is bounded: a line that arrives too late is no longer worth generating.
 const MAX_AGE_MS = 10 * 60_000;
 
-export function createCommentaryWorker({ prisma, provider, publish, rpm = 6, batchSize = 12, maxQueue = 240, logger = console }) {
+export function createCommentaryWorker({ prisma, provider, publish, rpm = 6, batchSize = 16, maxQueue = 240, logger = console }) {
   const interval = Math.ceil(60000 / rpm);
   let timer;
   let stopped = true;
