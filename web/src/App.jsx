@@ -5,12 +5,14 @@ import AuthDialog from './components/AuthDialog.jsx';
 import Chat from './components/Chat.jsx';
 import Commentary from './components/Commentary.jsx';
 import Header from './components/Header.jsx';
+import InningsSummary from './components/InningsSummary.jsx';
 import { Leaderboard, Predictions } from './components/Predictions.jsx';
 import RunRateChart from './components/RunRateChart.jsx';
 import ScoreHero, { EventFlash, RecentBalls } from './components/ScoreHero.jsx';
 import Scorecard from './components/Scorecard.jsx';
 import { useAuth } from './hooks/useAuth.js';
 import { useLiveMatch } from './hooks/useLiveMatch.js';
+import { useWicketAlerts } from './hooks/useWicketAlerts.js';
 import { api } from './lib/api.js';
 
 const TABS = [
@@ -47,6 +49,7 @@ function AdminControls({ token }) {
 export default function App() {
   const { balls, leaderboard, messages, status, loading, event } = useLiveMatch();
   const { token, user, authenticate, logout } = useAuth();
+  const alerts = useWicketAlerts(event);
   const [tab, setTab] = useState('live');
   const [authOpen, setAuthOpen] = useState(false);
   const signIn = () => setAuthOpen(true);
@@ -59,7 +62,7 @@ export default function App() {
       <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:bg-electric focus:p-3">
         Skip to content
       </a>
-      <Header status={status} user={user} onSignIn={signIn} onLogout={logout} />
+      <Header status={status} alerts={alerts} user={user} onSignIn={signIn} onLogout={logout} />
       <EventFlash event={event} />
 
       <main id="main" className="mx-auto max-w-7xl px-3 pb-24 pt-4 sm:px-4 lg:pb-8">
@@ -81,6 +84,7 @@ export default function App() {
               </div>
               <div className={on('card')}>
                 <Scorecard balls={balls} />
+                <InningsSummary balls={balls} />
               </div>
             </div>
             <div className="flex min-w-0 flex-col gap-4">

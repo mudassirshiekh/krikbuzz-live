@@ -1,4 +1,4 @@
-import { LogIn, LogOut } from 'lucide-react';
+import { Bell, BellOff, LogIn, LogOut } from 'lucide-react';
 
 const STATUS = {
   live: ['Live', 'bg-live text-live'],
@@ -8,7 +8,7 @@ const STATUS = {
   offline: ['Offline', 'bg-danger text-danger'],
 };
 
-export default function Header({ status, user, onSignIn, onLogout }) {
+export default function Header({ status, alerts, user, onSignIn, onLogout }) {
   const [label, color] = STATUS[status];
   const [dot, text] = color.split(' ');
 
@@ -23,6 +23,17 @@ export default function Header({ status, user, onSignIn, onLogout }) {
           <span className={`size-2.5 rounded-full ${dot} ${status === 'live' ? '' : 'animate-pulse'}`} />
           {label}
         </span>
+        {alerts.supported && (
+          <button
+            className="btn-ghost !px-3"
+            onClick={alerts.toggle}
+            aria-pressed={alerts.enabled}
+            aria-label="Wicket notifications"
+            title="Wicket notifications"
+          >
+            {alerts.enabled ? <Bell className="size-4 text-live" /> : <BellOff className="size-4" />}
+          </button>
+        )}
         {user ? (
           <button className="btn-ghost" onClick={onLogout} aria-label={`Sign out ${user.name}`}>
             <span className="hidden max-w-32 truncate sm:inline">{user.name}</span>

@@ -28,7 +28,7 @@ export function runAsLeader({ databaseUrl, start, retryMs = 5000, logger = conso
         retry();
       });
       await client.connect();
-      // Scoped per schema so test runs do not collide with a running server.
+      // Advisory locks are per database, so the test database never contends with this one.
       const { rows } = await client.query(
         "SELECT pg_try_advisory_lock(hashtext('krikbuzz-simulator')) AS locked",
       );

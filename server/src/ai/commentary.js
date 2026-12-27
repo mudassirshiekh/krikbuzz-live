@@ -4,12 +4,12 @@ import { commentaryIsGrounded } from './guard.js';
 import { parseJson } from './provider.js';
 
 const SYSTEM = `You are a lively cricket commentator. For every delivery in the JSON input write one line of at most 18 words.
-Use only the facts of that delivery. Write any quantity in digits. Do not invent shot types, fielders, field positions or statistics.
+Vary the wording and energy between lines and do not always start with a name. Use only the facts of that delivery. Write any quantity in digits. Do not invent shot types, fielders, field positions or statistics.
 Reply with JSON only: {"lines":[{"seq":<number>,"text":"<line>"}]}`;
 
 const MAX_ATTEMPTS = 3;
 
-export function createCommentaryWorker({ prisma, provider, publish, rpm = 8, batchSize = 12, logger = console }) {
+export function createCommentaryWorker({ prisma, provider, publish, rpm = 6, batchSize = 12, logger = console }) {
   const interval = Math.ceil(60000 / rpm);
   let timer;
   let stopped = true;

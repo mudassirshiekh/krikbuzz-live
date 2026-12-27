@@ -22,7 +22,7 @@ export function loadConfig(env = process.env) {
       geminiKey: env.GEMINI_API_KEY,
       groqKey: env.GROQ_API_KEY,
       model: env.AI_MODEL,
-      commentaryRpm: Number(env.AI_COMMENTARY_RPM) || 8,
+      commentaryRpm: Number(env.AI_COMMENTARY_RPM) || 6,
     },
   };
 }

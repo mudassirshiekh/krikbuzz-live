@@ -281,6 +281,15 @@ describe.skipIf(!url)('integration', () => {
       expect(balls[0].commentarySource).toBe('fallback');
     });
 
+    it('summarises a completed innings with three highlights taken from stored data', async () => {
+      expect((await api.get('/api/matches/demo/summary')).body).toEqual({ summary: null });
+      await tick('wicket', 10);
+      const { summary } = (await api.get('/api/matches/demo/summary')).body;
+      expect(summary).toMatchObject({ innings: 1, source: 'stats' });
+      expect(summary.highlights).toHaveLength(3);
+      expect(summary.highlights[0]).toContain('top-scored with 18 runs');
+    });
+
     it('answers without authentication, and rate limits the public endpoint', async () => {
       const ask = (question) => api.post('/api/matches/demo/ask').send({ question });
       const res = await ask('Who has hit the most sixes?');

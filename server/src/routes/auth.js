@@ -19,7 +19,7 @@ const loginSchema = z.object({ email, password: z.string().min(1).max(200) });
 
 export function authRoutes({ prisma, config, auth }) {
   const router = Router();
-  const limiter = rateLimit({ max: 30, windowMs: 60_000 });
+  const limiter = rateLimit({ max: 60, windowMs: 60_000 });
   const dummyHash = bcrypt.hashSync('timing-equaliser', BCRYPT_ROUNDS);
   const session = (user) => ({ token: signToken(user, config.jwtSecret), user: publicUser(user) });
 

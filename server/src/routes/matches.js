@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { BUCKETS } from '../../../shared/cricket.js';
 import { askMatch } from '../ai/ask.js';
+import { createSummariser } from '../ai/summary.js';
 import { OUTCOME_NAMES } from '../engine/generate.js';
 import { HttpError, parse, rateLimit } from '../lib/http.js';
 import { ballMessage } from '../realtime/messages.js';
@@ -13,8 +14,8 @@ const BALL_PAGE = 5000;
 
 const sinceSchema = z.object({ since: z.coerce.number().int().min(0).default(0) });
 const predictionSchema = z.object({
-  innings: z.number().int().min(1),
-  over: z.number().int().min(1).max(20),
+  innings: z.coerce.number().int().min(1),
+  over: z.coerce.number().int().min(1).max(20),
   bucket: z.enum(BUCKETS),
 });
 const chatSchema = z.object({ text: z.string().trim().min(1).max(280) });
@@ -26,6 +27,7 @@ const simulateSchema = z.object({
 
 export function matchRoutes({ prisma, hub, engine, provider, auth }) {
   const router = Router();
+  const summarise = createSummariser(provider);
 
   const findMatch = async (id) => {
     const match = await prisma.match.findUnique({ where: { id } });
@@ -50,6 +52,21 @@ export function matchRoutes({ prisma, hub, engine, provider, auth }) {
     const { since } = parse(sinceSchema, req.query);
     await findMatch(req.params.id);
     res.json({ balls: await fetchBalls(prisma, req.params.id, since, BALL_PAGE) });
+  });
+
+  // Latest completed innings, or null before the first one ends.
+  router.get('/:id/summary', rateLimit({ max: 30, windowMs: 60_000 }), async (req, res) => {
+    await findMatch(req.params.id);
+    const end = await prisma.ball.findFirst({
+      where: { matchId: req.params.id, inningsComplete: true },
+      orderBy: { seq: 'desc' },
+    });
+    if (!end) return res.json({ summary: null });
+    const balls = await prisma.ball.findMany({
+      where: { matchId: req.params.id, inningsNo: end.inningsNo },
+      orderBy: { seq: 'asc' },
+    });
+    res.json({ summary: await summarise(balls) });
   });
 
   router.get('/:id/leaderboard', async (req, res) => {
