@@ -14,9 +14,9 @@ export default function Header({ status, alerts, user, onSignIn, onLogout }) {
 
   return (
     <header className="sticky top-0 z-30 border-b border-line bg-night/90 backdrop-blur">
-      <div className="mx-auto flex h-14 max-w-7xl items-center gap-3 px-4">
-        <img src="/favicon.svg" alt="" className="size-8" />
-        <h1 className="text-lg font-extrabold tracking-tight">
+      <div className="mx-auto flex h-14 max-w-7xl items-center gap-2 px-3 sm:gap-3 sm:px-4">
+        <img src="/favicon.svg" alt="" className="size-8 max-[399px]:hidden" />
+        <h1 className="whitespace-nowrap text-lg font-extrabold tracking-tight">
           Krikbuzz <span className="text-live">Live</span>
         </h1>
         <span role="status" className={`ml-auto flex items-center gap-2 text-sm font-medium ${text}`}>
@@ -40,8 +40,8 @@ export default function Header({ status, alerts, user, onSignIn, onLogout }) {
             <LogOut className="size-4" />
           </button>
         ) : (
-          <button className="btn-primary" onClick={onSignIn}>
-            <LogIn className="size-4" /> Sign in
+          <button className="btn-primary whitespace-nowrap" onClick={onSignIn}>
+            <LogIn className="hidden size-4 sm:block" /> Sign in
           </button>
         )}
       </div>
