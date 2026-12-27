@@ -4,6 +4,12 @@ AI-powered real-time cricket match centre with WebSocket streaming, live predict
 
 A mobile-first web app built around an always-running simulated T20 match: a new delivery every 2.5 seconds, over predictions with a live leaderboard, moderated fan chat, AI commentary and an "Ask the Match" assistant that answers only from stored match data. Built for the India AI Open hackathon. All teams and players are fictional.
 
+**Live site: https://krikbuzz-live-production-b31e8222.up.railway.app**
+
+No login needed to watch. To predict and chat, use the [evaluator login](#evaluator-access).
+
+> **AI status on the live site, 27 December 2026, 17:07 UTC:** Gemini was not answering. Commentary, Ask answers and innings highlights were deterministic text built from stored data, and the UI showed "AI busy". Details in the [test report](docs/TEST_REPORT.md#ai-availability-on-the-live-site).
+
 | Live match centre (desktop) |
 |---|
 | ![Desktop live view](docs/screenshots/desktop-live.jpg) |
@@ -23,40 +29,40 @@ A mobile-first web app built around an always-running simulated T20 match: a new
 - **No login needed** to watch the match, read the scorecard, commentary, chat and leaderboard, or use Ask the Match. Choose "Continue as Guest".
 - Signing in is needed to predict and to chat.
 - The account is shared, and each account gets one prediction per over. If someone else has already picked, sign up with any email instead.
-- The account exists wherever `DEMO_EMAIL` and `DEMO_PASSWORD` are set to the values above (see [Deploy to Railway](#deploy-to-railway)). No admin credentials are published.
+- Verified on the live site. Elsewhere, the account exists when `DEMO_EMAIL` and `DEMO_PASSWORD` are set to the values above (see [Deploy to Railway](#deploy-to-railway)). No admin credentials are published.
 
 ## Features and status
 
-**Implemented** means the code is in this repository. **Verified** says how it was actually checked; details are in the [test report](docs/TEST_REPORT.md). Nothing has been verified on a hosted deployment yet.
+**Implemented** means the code is in this repository. **Verified** says how it was actually checked; details are in the [test report](docs/TEST_REPORT.md). **Live** means checked on the deployed site.
 
 ### Mandatory
 
 | Feature | Implemented | Verified |
 |---|---|---|
-| M1 Email signup and login, bcrypt, JWT, fan/admin roles | Yes | Automated tests, contract check |
-| M2 Always-live match: scoring, extras, wickets, innings, restarts, single simulator | Yes | Automated tests |
-| M3 WebSocket live feed, replay, dedupe, heartbeat, gap recovery | Yes | Automated tests, 50-client load test |
-| M4 Over predictions, locking, scoring, live leaderboard | Yes | Automated tests, scripted browser |
-| M5 Fan chat: rate limit, local and AI moderation | Yes | Automated tests, live Gemini check |
-| M6 AI commentary with factual fallback | Yes | Automated tests (fake provider), live Gemini check |
-| M6 Ask the Match, grounded answers | Yes | Automated tests (fake provider), live Gemini check |
+| M1 Email signup and login, bcrypt, JWT, fan/admin roles | Yes | Automated tests. Live: signup, login, 401/403. Admin actions not exercised live |
+| M2 Always-live match: scoring, extras, wickets, innings, restarts, single simulator | Yes | Automated tests. Live: steady 2.5 s deliveries |
+| M3 WebSocket live feed, replay, dedupe, heartbeat, gap recovery | Yes | Automated tests. Live: 50-client load test and full replay. Scoreboard updates seen by the team |
+| M4 Over predictions, locking, scoring, live leaderboard | Yes | Automated tests. Live: predicted, settled, leaderboard broadcast |
+| M5 Fan chat: rate limit, local and AI moderation | Yes | Automated tests, Gemini check in development. Live: 422, 429 and holding. No Gemini verdict obtained live |
+| M6 AI commentary with factual fallback | Yes | Automated tests, Gemini check in development. Live: 12 Gemini lines just after deployment, then fallback |
+| M6 Ask the Match, grounded answers | Yes | Automated tests, Gemini check in development. Live: correct grounded answers, all deterministic |
 | M7 Responsive UI, loading, empty and error states, keyboard access | Yes | Scripted browser at 360 and 390 px. No physical phone or screen reader |
 
 ### Additional
 
 | Feature | Implemented | Verified |
 |---|---|---|
-| Guest browsing | Yes | Scripted browser |
-| Google sign-in with safe account linking | Yes | Automated tests (test signing key), and by the team with a real Google account on localhost |
+| Guest browsing | Yes | Scripted browser. Live: incognito access, by the team |
+| Google sign-in with safe account linking | Yes | Automated tests (test signing key). Live: real Google sign-in by the team |
 
 ### Bonus
 
 | Feature | Implemented | Verified |
 |---|---|---|
-| AI innings summary with three checked highlights | Yes | Automated tests, live Gemini check |
-| Installable PWA and offline scorecard | Yes | Headless Edge. Not installed on a physical phone |
+| AI innings summary with three checked highlights | Yes | Automated tests, Gemini check in development. Live: three highlights from stored data, not Gemini wording |
+| Installable PWA and offline scorecard | Yes | Headless Edge. Live: manifest and service worker served. Not installed on a physical phone |
 | Wicket notifications | Yes | Headless Edge (notification created). Operating system display not checked |
-| Voice input for Ask | Yes | Wiring only, with a stand-in recogniser. Not tried with a real microphone |
+| Voice input for Ask | Yes | Live: real microphone, by the team |
 | Redis pub/sub across instances | **No** | Not implemented |
 
 ## Technology stack
@@ -155,7 +161,24 @@ npm start                 # in one terminal
 npm run load-test         # in another: 50 WebSocket clients
 ```
 
-**Local measurements**, 27 December 2026 (Windows 11, Node.js 24, PostgreSQL 18, client and server on one machine, so no internet latency):
+### Production measurements
+
+27 December 2026, against the live site, from one Windows PC over the internet:
+
+| Measure | Result |
+|---|---|
+| Public API contract and behaviour checks | 36 of 36 passed |
+| Load test: clients with gaps, duplicates or missing deliveries | 0 of 50 (10 disconnected for 10 s and reconnected) |
+| Load test: server publish to client receipt | p50 about 135 ms, max about 246 ms |
+| Load test: ball record created to client receipt | p50 about 146 ms, max about 298 ms |
+| Full replay from `since=0` | 391 deliveries, seq 1 to 391, no gaps or duplicates |
+| Interval between deliveries | median 2500 ms, max 2563 ms |
+
+Latencies are corrected for the test PC's clock, which was 477 ms ahead of network time. Uncorrected maxima were 723 ms and 775 ms, both still under the 1000 ms requirement.
+
+### Local measurements
+
+27 December 2026 (Windows 11, Node.js 24, PostgreSQL 18, client and server on one machine, so no internet latency):
 
 | Measure | Result |
 |---|---|
@@ -183,7 +206,7 @@ One application service and one PostgreSQL service in the same project. Railway 
    | `DEMO_PASSWORD` | `Krikbuzz-Demo-2026` |
    | `AI_PROVIDER` | `gemini` |
    | `GEMINI_API_KEY` | a key for production |
-   | `AI_COMMENTARY_RPM` | `4` |
+   | `AI_COMMENTARY_RPM` | `2` on a free-tier key (24 lines a minute, the delivery rate), `4` on a paid one |
 
    Do not set `TEST_DATABASE_URL`. Leave `PORT` unset: Railway provides it.
 4. **Settings → Networking → Generate Domain.** If it asks for a target port and the site then returns 502, set `PORT=4000` and use target port 4000.
@@ -218,14 +241,15 @@ At runtime the model never computes a statistic. Code does, and model output is 
 ## Known limitations
 
 - Single instance. Live fan-out and rate limits are in process memory.
-- Capacity is only measured with 50 local clients. See [scaling](ARCHITECTURE.md#scaling-to-100000-concurrent-fans).
-- Free-tier AI quota can run out: during testing Gemini returned timeouts and HTTP 429. Commentary and Ask then use plain verified text, the UI shows "AI busy", and chat messages that are not clearly safe are held.
+- Capacity is only measured with 50 clients from one machine. See [scaling](ARCHITECTURE.md#scaling-to-100000-concurrent-fans).
+- **Gemini was unavailable on the live site when last checked.** The likely cause is free-tier quota or rate limits (not confirmed: the check could not read server logs). Commentary and Ask use plain verified text, the UI shows "AI busy", and chat messages that are not clearly safe are held, then dropped after 5 minutes if still unjudged. A key with enough quota fixes this without code changes.
 - There is no overall daily cap on AI calls, only per-minute and per-user limits.
 - After retention removes old deliveries, `since=0` starts at the oldest one kept.
 - Email signup does not verify addresses.
 - Cricket rules are simplified: no powerplay, super over, injuries or DRS.
 - Notifications need the page to be open; there is no server push.
-- The Docker image has not been built locally (Docker was not installed).
+- The Docker image has not been built locally (Docker was not installed). The Railway deployment is live; its build logs were not inspected.
+- Admin `simulate` was not exercised on the live site.
 - `npm audit` reports 4 high-severity advisories in the Prisma CLI's dependencies (`deepmerge-ts`, `effect`), not in request handling. The fix is a major upgrade to Prisma 8, deferred.
 
 ## Documentation

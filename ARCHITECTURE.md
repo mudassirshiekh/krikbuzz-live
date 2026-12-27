@@ -208,7 +208,7 @@ The checks compare numbers, names and key cricket terms, not full meaning.
 
 ## Scaling to 100,000 concurrent fans
 
-The current design has been measured with 50 local clients only. Everything below is analysis and estimate, not a measurement.
+The current design has been measured with 50 clients from one machine only, locally and against the live site. Everything below is analysis and estimate, not a measurement.
 
 **First bottleneck: WebSocket fan-out in the single Node.js process.** A ball message averages 571 bytes (measured). For 100,000 sockets that is about 57 MB per delivery, or roughly 180 Mbit/s sustained for balls alone, before commentary updates, chat and pings. The hub serialises the message separately for every socket, on the same event loop that runs the simulator clock and the API, so the clock would start to slip well before 100,000. Chat makes it much worse, because every message also goes to every socket.
 

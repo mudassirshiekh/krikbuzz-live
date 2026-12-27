@@ -1,6 +1,64 @@
 # Test report
 
-Run on 27 December 2026. Environment: Windows 11, Node.js 24.21.0, PostgreSQL 18, production build. Every figure below comes from an executed run. **All are local measurements**: nothing has been run on a hosted deployment.
+Run on 27 December 2026. Environment: Windows 11, Node.js 24.21.0, PostgreSQL 18, production build. Every figure below comes from an executed run. The first section covers the live deployment; **all later sections are local measurements**.
+
+## Production verification (live Railway site)
+
+Site: https://krikbuzz-live-production-b31e8222.up.railway.app
+
+Run on 27 December 2026, about 17:03 to 17:08 UTC, from one Windows PC over the internet, using only public endpoints and the published evaluator account. No database access, resets or admin actions.
+
+### Load test (50 clients, production)
+
+| Measure | Result |
+|---|---|
+| Deliveries during the run | 22 |
+| Clients disconnected for 10 s and reconnected | 10 (4 deliveries committed while away, all replayed) |
+| Missing deliveries, duplicates, out-of-order deliveries | **0 on all 50 clients** (each received an exact consecutive run of `seq`) |
+| Server publish to client receipt (1002 samples), corrected | p50 135 ms · p95 177 ms · p99 245 ms · max 246 ms |
+| Ball record created to client receipt, corrected | p50 146 ms · p95 274 ms · p99 296 ms · max 298 ms |
+| The same two, uncorrected | max 723 ms · max 775 ms |
+| Verdict | **PASS** (requirement: under 1000 ms) |
+
+The test compares server timestamps with the test PC's clock. That clock was measured 472 to 490 ms ahead of network time (`w32tm /stripchart`), so 477 ms is subtracted. This assumes the host's clock is synchronised. All clients ran on one PC and network.
+
+### Public API and behaviour: 36 of 36 passed
+
+| Area | Checked on the live site |
+|---|---|
+| Basics | `/api/health`, web app on the same origin, manifest, service worker. HTTP redirects to HTTPS |
+| Auth | Signup returns token and user and ignores `role: admin`; evaluator login (fan); wrong password 401 |
+| Roles | Predictions, chat and simulate without a token 401; simulate as fan 403 |
+| Predictions | Accepted for innings 3 over 19; second attempt 409 `DUPLICATE`; settled (10 runs scored, 10 points) |
+| Leaderboard | Evaluator ranked 1 with 10 points; update broadcast over WebSocket |
+| Chat | Benign message accepted as 202 (held); abusive 422; 7 at once gave 5 x 422 and 2 x 429; no rejected text visible |
+| Ask | No login; `{"answer"}`; five grounded answers; a weather question answered "can't answer" |
+| Summary | Three highlights from stored data |
+| Google | Enabled; nonce cookie HttpOnly, Secure, SameSite=Strict; invalid token 401 |
+| Replay | `since=0` over WebSocket gave seq 1 to 391 with no gaps or duplicates and matched REST; `since=N` returns only newer |
+| Simulator | Median 2500 ms between deliveries, maximum 2563 ms, over 391 deliveries |
+
+Not checked live: admin `simulate` returning 201 (no production admin credentials were used), and a successful abuse verdict from Gemini.
+
+The run left in production: one unused fan account (`Verify Bot`), one settled evaluator prediction, and a few rejected or held chat records.
+
+### AI availability on the live site
+
+**Genuine Gemini responses were not available at the time of the check. The app was using deterministic fallbacks.**
+
+| Signal | Observation |
+|---|---|
+| `GET /api/ai/status` | `degraded` on every sample |
+| Commentary | 12 of 391 deliveries had Gemini lines, all within 30 s of the first ball (16:50 UTC). None in the next 16 minutes |
+| Ask | 0 answers reworded by the model; all 5 matched the deterministic template exactly |
+| Chat moderation | A benign message needing a Gemini verdict was held |
+| Innings summary | `source: stats` |
+
+This shows the key and model worked at first and then stopped. Free-tier quota or rate limiting is the likely cause, but it was **not confirmed**: the Railway logs were not available to this check. A local development server using Gemini was also running at the time; if it shares the key, it shares the quota. What held up: balls kept arriving, answers stayed correct, and unjudged chat was held.
+
+### Verified manually by the team on the live site
+
+Incognito access, live scoreboard updates, a real Google sign-in, voice input with a real microphone, and Ask the Match responses. The automated check above indicates that Ask responses at the time it ran were the deterministic ones.
 
 ## Automated tests (`npm test`)
 
@@ -28,7 +86,7 @@ Automated tests use fake LLM providers. Google tokens are signed with a test key
 
 Field errors and focus, password toggle and requirements, Escape, focus containment, guest access, email signup and login passed. With a placeholder client ID, Google's script loaded and rendered the official button with no security-policy errors at 360 px.
 
-**Real Google sign-in:** verified manually by the team with a real Google account on localhost, after the client ID was configured. This is not part of the automated run, and it has not been tried on a hosted domain.
+**Real Google sign-in:** verified manually by the team, first on localhost and then on the live site. This is not part of the automated run.
 
 ## Clean-install deployment check
 
@@ -105,7 +163,8 @@ During the clean-install run Gemini was throttling: the server logged moderation
 
 ## Not verified
 
-- `docker build`, the Linux image and any hosted deployment (Docker is not installed on the test machine).
+- `docker build` locally (Docker is not installed on the test machine), and the Railway build logs.
 - The Groq provider against the real service.
-- A physical phone, a real microphone, and how the operating system displays notifications.
+- A physical phone, and how the operating system displays notifications. (A real microphone was checked by the team on the live site.)
+- Admin actions on the live site, and capacity beyond 50 clients.
 - Behaviour over a long run that exhausts free-tier AI quota.
